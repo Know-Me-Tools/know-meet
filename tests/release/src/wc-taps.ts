@@ -153,6 +153,7 @@ export async function installTaps(context: BrowserContext): Promise<void> {
 export interface WireMessage {
   readonly label: string;
   readonly text: string;
+  readonly t?: number;
 }
 
 export interface GumEntry {

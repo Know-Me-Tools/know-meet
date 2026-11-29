@@ -33,6 +33,10 @@ function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
   return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />;
 }
 
+function SheetPopup({ ...props }: SheetPrimitive.Popup.Props) {
+  return <SheetPrimitive.Popup data-slot="sheet-content" {...props} />;
+}
+
 /** km.css `.sheet-scrim`. */
 function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   return (
@@ -60,8 +64,7 @@ function SheetContent({
   return (
     <SheetPortal>
       <SheetOverlay />
-      <SheetPrimitive.Popup
-        data-slot="sheet-content"
+      <SheetPopup
         data-side={side}
         className={cn(
           "fixed z-(--z-sheet) grid grid-rows-[auto_minmax(0,1fr)_auto] bg-popover text-popover-foreground shadow-(--shadow-float) outline-none transition-transform duration-(--dur-panel) ease-out data-ending-style:duration-(--dur-exit) data-ending-style:ease-in",
@@ -83,7 +86,7 @@ function SheetContent({
             <span className="sr-only">Close</span>
           </SheetPrimitive.Close>
         ) : null}
-      </SheetPrimitive.Popup>
+      </SheetPopup>
     </SheetPortal>
   );
 }
@@ -144,6 +147,9 @@ export {
   SheetDescription,
   SheetFooter,
   SheetHeader,
+  SheetOverlay,
+  SheetPopup,
+  SheetPortal,
   SheetTitle,
   SheetTrigger,
 };

@@ -1,0 +1,172 @@
+{
+  "phase": "web-meeting-refactor-release-verification",
+  "boundary": "B5",
+  "attempt": 1,
+  "status": "PASS",
+  "contractRevision": 4,
+  "contractDigest": "424f581334365ad544d864889b40ce67fea83c507d7638795d7ac687cbe7f6e2",
+  "candidateFingerprint": "15162264fb0bb0c3a754a41caae136dd0c4cc38f3605e2357f5d15c2f577a06d",
+  "acceptanceBindingsFingerprint": "1502fb54bb17c868a6f7e5e1f577d871b4c935e48671ac1230a34699db099396",
+  "closureEvidenceSha256": "80d58e10a9ede70269b0c986aca133de0d79a8c40a0fe0f1d330f5ccb24c7fb0",
+  "rawReceiptSha256": "b6e92f5c453cde52c706d0b702df245c68708092f3ca3f4431ca8780ca723063",
+  "priorB4RefusalSha256": "44814ab8fc5fc48326d7ccd4c078e4d6561668d4e3a0ab5bc4f0cfafd23dec36",
+  "packagedImageDigests": {
+    "proxy": "sha256:5d8bb9437d74a600ec5dbf90c035451c724dc33eac8d3a71078f6f8612c345f6",
+    "token-service": "sha256:28afd9ad5bbf533aa880f66bea4e7217573ecd5c8b228c386524f9209f7e30da",
+    "web": "sha256:787a087f9701e6ed302800d71916f569542f93944942d53d285a6a6e3a1c83f3"
+  },
+  "packagedCommandSeconds": 1375.965,
+  "commands": [
+    {
+      "id": "packaged-build",
+      "exitCode": 0
+    },
+    {
+      "id": "packaged-start",
+      "exitCode": 0
+    },
+    {
+      "id": "meeting-scenarios",
+      "exitCode": 0
+    },
+    {
+      "id": "meeting-controls",
+      "exitCode": 0
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "MR-1",
+      "name": "Hear a word while it is being spoken",
+      "observed": "All 20 measured cues were covered in the warmed packaged meeting. Eleven first correct visible words arrived within one second and all 20 within two seconds. The no-credit control passed.",
+      "scenario": "PASS",
+      "control": "PASS"
+    },
+    {
+      "id": "MR-2",
+      "name": "Read earlier turns and return to live",
+      "observed": "Anchored reading, settlement counts and both return-to-live paths passed. Control seed cue 10 used whole-utterance attribution. The control finished with the last settled turn visible and no Jump to live pill.",
+      "scenario": "PASS",
+      "control": "PASS"
+    },
+    {
+      "id": "MR-3",
+      "name": "Find each mention in its conversation",
+      "observed": "Scoped occurrence search, context navigation and stale, provisional and cross-meeting exclusion passed.",
+      "scenario": "PASS",
+      "control": "PASS"
+    },
+    {
+      "id": "MR-4",
+      "name": "Keep the meeting stage stable",
+      "observed": "Stage stability, desktop dock resizing and compact overlay placement and dismissal passed.",
+      "scenario": "PASS",
+      "control": "PASS"
+    },
+    {
+      "id": "MR-5",
+      "name": "Follow captions while looking at video",
+      "observed": "Caption placement and denied capability passed. Both physical Samsung peer paths passed.",
+      "scenario": "PASS",
+      "control": "PASS"
+    },
+    {
+      "id": "MR-6",
+      "name": "Control who can transcribe and save",
+      "observed": "Consent, withdrawal and source exclusion passed. Microphone replacement required fresh matching grants.",
+      "scenario": "PASS",
+      "control": "PASS"
+    },
+    {
+      "id": "MR-7",
+      "name": "Chat with the intended audience",
+      "observed": "Group and private delivery and unintended-recipient exclusion passed.",
+      "scenario": "PASS",
+      "control": "PASS"
+    },
+    {
+      "id": "MR-8",
+      "name": "Keep speech and identifiers on the requester’s device",
+      "observed": "Explicit Save, cold History reopen, quota denial, capture-only and omitted Save isolation and calibrated egress passed.",
+      "scenario": "PASS",
+      "control": "PASS"
+    },
+    {
+      "id": "MR-9",
+      "name": "Use the whole meeting interface across web layouts",
+      "observed": "Both legs passed four width and two theme combinations and verified physical Samsung touch, keyboard, chat and consent.",
+      "scenario": "PASS",
+      "control": "PASS"
+    }
+  ],
+  "safetyChecks": [
+    {
+      "id": "capture-authority",
+      "status": "PASS",
+      "observed": "Revoked and replaced audio was excluded until authorized, delayed or stale acknowledgments did not restore permission, and the no-credit control passed."
+    },
+    {
+      "id": "local-retention",
+      "status": "PASS",
+      "observed": "Explicit Save, denied quota, cold reopen, capture-only, omitted Save and calibrated egress were observed."
+    },
+    {
+      "id": "chat-audience",
+      "status": "PASS",
+      "observed": "Group and intended private delivery and independent bystander exclusion passed."
+    },
+    {
+      "id": "usable-meeting",
+      "status": "PASS",
+      "observed": "MR-2 anchored and live-tail checks passed, and stage, focus, touch, capability and consent witnesses passed at the required layouts and on the handset."
+    }
+  ],
+  "firstWordLatency": {
+    "coldPreparationMs": 3135.5,
+    "denominator": 20,
+    "withinOneSecond": 11,
+    "withinTwoSeconds": 20,
+    "uncovered": 0
+  },
+  "mr2Cue10": {
+    "packagedAlignment": "whole-utterance",
+    "fallbackEvidence": "Offline comparison of retained cue audio"
+  },
+  "physicalMobileWeb": {
+    "model": "Samsung SM-S936U",
+    "os": "Android 17",
+    "browser": "Chrome 158.0.8127.42",
+    "coverage": "Peer experience with local recognition unavailable",
+    "scenarios": [
+      "MR-5",
+      "MR-9"
+    ],
+    "scenario": "PASS",
+    "control": "PASS",
+    "verified": [
+      "Trusted HTTPS and LiveKit signaling",
+      "Bidirectional decoded media and stopped-media control",
+      "Matching packaged entry and four served assets",
+      "Touch, keyboard, chat and consent",
+      "Original Android permissions restored and scoped forwarding released"
+    ]
+  },
+  "runtimeRestoration": {
+    "runnerCleanupPassed": true,
+    "composeDown": true,
+    "tcpListenersReleased": true,
+    "udpReleased": true,
+    "phoneForwardReleased": true,
+    "phonePermissionsRestored": true,
+    "isolatedVmStopped": true,
+    "phoneStayOnSettled": true
+  },
+  "independentEvidenceReview": "PASS",
+  "publicationEquivalence": {
+    "acceptanceBindingsFingerprint": "f45096fca53a2ab55ff50aaa3049bda31e17a659de7254b4401793f829a8c2a1",
+    "file": "tests/release/src/mr-speech-reader.ts",
+    "b5Sha256": "29c3ca2d3b88be80555167809a3bb2f96a8470ec55049ca25c0df806e45e94e5",
+    "publicationSha256": "a5a96e4da9126d471691b6f6dd41ab5a55b172ba80d5aa98135a274b26776e3c",
+    "verification": "One predicate reflow. The files differ only in whitespace and Biome produces identical canonical output for both."
+  }
+}

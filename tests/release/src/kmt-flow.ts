@@ -18,6 +18,7 @@ import {
   remoteTiles,
 } from "./media-probes.ts";
 import { expectInRoom, leave } from "./meeting-flow.ts";
+import { isVerifiedPhonePackageOrigin } from "./mr-phone-origin.ts";
 import { blocked } from "./release-env.ts";
 import { reachNavigation } from "./wc-nav.ts";
 import { findLeaks, findRecordingEgress, type NetworkSnapshot, summarise } from "./wc-network.ts";
@@ -50,18 +51,32 @@ interface FixtureRoom {
   readonly createLateGuest: () => Promise<Participant>;
 }
 
+function isKmtRoomOrigin(baseURL: string, originPolicy: "loopback" | "mr9-live-design"): boolean {
+  const url = URL.parse(baseURL);
+  if (!url) return false;
+  if (originPolicy === "mr9-live-design" && url.protocol === "https:") {
+    return isVerifiedPhonePackageOrigin(url);
+  }
+  return ["localhost", "127.0.0.1"].includes(url.hostname);
+}
+
 export async function withKmtRoom<T>(
   browser: Browser,
   baseURL: string | undefined,
   info: TestInfo,
   run: (fixture: FixtureRoom) => Promise<T>,
+  originPolicy: "loopback" | "mr9-live-design" = "loopback",
 ): Promise<T> {
   if (
     browser.browserType().name() !== "chromium" ||
     baseURL === undefined ||
-    !["localhost", "127.0.0.1"].includes(new URL(baseURL).hostname)
+    !isKmtRoomOrigin(baseURL, originPolicy)
   ) {
-    throw blocked("KMT requires the run-owned packaged Chromium stack, never hosted production");
+    throw blocked(
+      originPolicy === "mr9-live-design"
+        ? "MR-9 requires the run-owned packaged Chromium stack and matching handset TLS and asset evidence for HTTPS"
+        : "KMT requires the run-owned packaged Chromium stack, never hosted production",
+    );
   }
   const participants: Participant[] = [];
   const create = async (name: string, mark: number): Promise<Participant> => {

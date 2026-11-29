@@ -49,6 +49,7 @@ export function ScreenShareTile({ room, share, sharerName }: ScreenShareTileProp
       role="group"
       aria-label={label}
       data-testid="km-screen-share-tile"
+      data-meeting-tile=""
       data-participant-identity={share.identity}
       className="relative isolate col-span-full overflow-hidden rounded-tile bg-media-bg"
     >
@@ -59,7 +60,7 @@ export function ScreenShareTile({ room, share, sharerName }: ScreenShareTileProp
         autoPlay
         muted
         playsInline
-        className="block aspect-video max-h-[52vh] w-full object-contain"
+        className="block aspect-video max-h-[52vh] w-full object-contain bp1024:h-full bp1024:max-h-none"
       />
       {share.subscribed ? null : (
         <div className="absolute inset-0 grid place-items-center gap-s2 text-on-media">

@@ -6,7 +6,7 @@
 // closed, a received message is announced politely, since the hidden log cannot be.
 import type { ChatSendError, ConferencingUseCases } from "@know-meet/application";
 import type { ChatMessage, ChatMessageId, Result } from "@know-meet/domain";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Announce } from "../../../guest-meeting/live-status";
 import { type AudienceChoice, toChatAudience } from "../../domain/chat-audience";
 import { receivedAnnouncement } from "./chat-copy";
@@ -18,8 +18,6 @@ export interface ChatState {
     text: string,
     choice: AudienceChoice,
   ) => Promise<Result<ChatMessage, ChatSendError>>;
-  /** Everything received so far counts as read (called when the panel opens or closes). */
-  readonly markSeen: () => void;
 }
 
 function receivedSince(chat: readonly ChatMessage[], seenUpTo: number): number {
@@ -44,6 +42,10 @@ export function useChat(
   );
   const announcedUpTo = useRef(chat.length);
 
+  useLayoutEffect(() => {
+    if (open) setSeenUpTo(chat.length);
+  }, [open, chat.length]);
+
   useEffect(() => {
     const from = announcedUpTo.current > chat.length ? 0 : announcedUpTo.current;
     announcedUpTo.current = chat.length;
@@ -56,8 +58,6 @@ export function useChat(
       }
     }
   }, [chat, open, announce]);
-
-  const markSeen = useCallback(() => setSeenUpTo(chat.length), [chat.length]);
 
   const send = useCallback(
     async (text: string, choice: AudienceChoice) => {
@@ -75,6 +75,5 @@ export function useChat(
     unread: open ? 0 : receivedSince(chat, seenUpTo),
     recipientNames,
     send,
-    markSeen,
   };
 }

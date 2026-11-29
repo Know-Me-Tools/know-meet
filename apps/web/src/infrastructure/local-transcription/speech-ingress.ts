@@ -7,29 +7,30 @@ import type {
 export const LOCAL_SPEECH_RATE = 16_000;
 export const MAX_SPEECH_CHUNK_MS = 4_000;
 const MAX_SAMPLES = (LOCAL_SPEECH_RATE / 1000) * MAX_SPEECH_CHUNK_MS;
-const MAX_WAITING_CHUNKS = 2;
+const MAX_WAITING = 8;
 const WORKER_DEADLINE_MS = 12_000;
-const MAX_SEGMENTS = 16;
 const MAX_TEXT_LENGTH = 2_000;
 
 export interface SpeechChunk {
+  readonly turnId: string;
+  readonly kind: "preview" | "final";
   readonly startMs: number;
   readonly pcm: Float32Array;
 }
 
-export interface RelativeSpeechSegment {
-  readonly startMs: number;
-  readonly endMs: number;
-  readonly text: string;
-}
-
 export interface LocalSpeechEndpoint {
-  /** The implementation must be local. A cancellation terminates this endpoint. */
-  transcribe(samples: Float32Array, signal: AbortSignal): Promise<unknown>;
+  transcribe(
+    samples: Float32Array,
+    signal: AbortSignal,
+    kind: SpeechChunk["kind"],
+    preview: (text: string) => void,
+  ): Promise<unknown>;
   close(): void;
 }
 
 export interface SettledLocalSpeech {
+  readonly turnId: string;
+  readonly windowStartMs: number;
   readonly source: TranscriptionSource;
   readonly retention: TranscriptionLease["retention"];
   readonly startMs: number;
@@ -43,130 +44,132 @@ type GapReason =
   | "alignment-unavailable"
   | "consent-cut";
 export interface LocalSpeechSink {
+  preview(segment: SettledLocalSpeech): void;
+  clearPreview(turnId: string): void;
   settle(segment: SettledLocalSpeech): void;
   gap(startMs: number, endMs: number, reason: GapReason): void;
   unavailable(): void;
 }
 
-interface AcceptedChunk extends SpeechChunk {
+interface Job extends SpeechChunk {
   readonly lease: TranscriptionLease;
   readonly endMs: number;
+  discarded: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function decode(result: unknown, durationMs: number): readonly RelativeSpeechSegment[] | null {
-  if (!Array.isArray(result) || result.length > MAX_SEGMENTS) return null;
-  const segments: RelativeSpeechSegment[] = [];
-  let previousEnd = 0;
-  for (const item of result) {
-    if (!isRecord(item)) return null;
-    const { startMs, endMs, text } = item;
-    if (
-      typeof startMs !== "number" ||
-      !Number.isFinite(startMs) ||
-      typeof endMs !== "number" ||
-      !Number.isFinite(endMs) ||
-      startMs < previousEnd ||
-      endMs <= startMs ||
-      endMs > durationMs ||
-      typeof text !== "string" ||
-      text.length > MAX_TEXT_LENGTH
-    )
-      return null;
-    const spoken = text.trim();
-    if (spoken !== "") segments.push({ startMs, endMs, text: spoken });
-    previousEnd = endMs;
-  }
-  return segments;
+function aligned(value: unknown, durationMs: number) {
+  if (!isRecord(value)) return null;
+  const { startMs, endMs, text } = value;
+  if (
+    typeof startMs !== "number" ||
+    !Number.isFinite(startMs) ||
+    startMs < 0 ||
+    typeof endMs !== "number" ||
+    !Number.isFinite(endMs) ||
+    endMs <= startMs ||
+    endMs > durationMs ||
+    typeof text !== "string" ||
+    !text.trim() ||
+    text.length > MAX_TEXT_LENGTH
+  )
+    return null;
+  return { startMs, endMs, text: text.trim() };
 }
 
-/**
- * Sole main-thread path from an authorized meeting track to local speech.
- * Only one worker request and two waiting chunks can exist. Every queued
- * chunk and late result is checked against an original, unexported lease.
- * Never ask an alternate worker or network service on local failure.
- */
+/** One decoder, one replaceable queued preview per turn. Finals have precedence. */
 export function createLocalSpeechIngress(
   fence: LocalTranscriptionFence,
   endpoint: LocalSpeechEndpoint,
   sink: LocalSpeechSink,
 ) {
-  const waiting: AcceptedChunk[] = [];
+  const queue: Job[] = [];
+  const shown = new Set<string>();
   const controller = new AbortController();
-  let active: AcceptedChunk | null = null;
+  let active: Job | null = null;
   let closed = false;
 
-  const gap = (chunk: AcceptedChunk, reason: GapReason) =>
-    sink.gap(chunk.startMs, chunk.endMs, reason);
-
-  const dispose = (reason: GapReason) => {
+  const clear = (id: string) => {
+    if (shown.delete(id)) sink.clearPreview(id);
+  };
+  function dispose(reason: GapReason) {
     if (closed) return;
     closed = true;
     controller.abort();
     endpoint.close();
-    const abandoned = active;
-    const queued = waiting.splice(0);
-    active = null;
-    if (abandoned !== null) gap(abandoned, reason);
-    for (const item of queued) {
-      item.pcm.fill(0);
-      gap(item, reason);
+    for (const job of [...(active ? [active] : []), ...queue]) {
+      job.pcm.fill(0);
+      if (job.kind === "final") sink.gap(job.startMs, job.endMs, reason);
     }
-  };
-
+    active = null;
+    queue.length = 0;
+    for (const id of shown) clear(id);
+  }
   const fail = () => {
+    if (closed) return;
     dispose("inference-unavailable");
     sink.unavailable();
   };
 
-  const run = async (chunk: AcceptedChunk) => {
+  async function run(job: Job) {
+    active = job;
+    const current = () => !closed && !job.discarded && fence.isCurrent(job.lease);
+    const identity = {
+      turnId: job.turnId,
+      windowStartMs: job.startMs,
+      source: job.lease.source,
+      retention: job.lease.retention,
+    };
+    const preview = (text: string) => {
+      if (!current() || job.kind !== "preview" || text.length > MAX_TEXT_LENGTH || !text.trim())
+        return;
+      shown.add(job.turnId);
+      sink.preview({ ...identity, startMs: job.startMs, endMs: job.endMs, text: text.trim() });
+    };
     const timeout = setTimeout(fail, WORKER_DEADLINE_MS);
     try {
-      if (!fence.isCurrent(chunk.lease)) {
-        chunk.pcm.fill(0);
-        gap(chunk, "consent-cut");
+      if (!current()) return;
+      const result = await endpoint.transcribe(job.pcm, controller.signal, job.kind, preview);
+      if (!current()) return;
+      if (job.kind === "preview") {
+        if (typeof result === "string") preview(result);
         return;
       }
-      const result = await endpoint.transcribe(chunk.pcm, controller.signal);
-      if (closed) return;
-      if (!fence.isCurrent(chunk.lease)) {
-        gap(chunk, "consent-cut");
+      if (Array.isArray(result) && result.length === 0) {
+        clear(job.turnId);
         return;
       }
-      if (isRecord(result) && result.kind === "alignment-gap") {
-        gap(chunk, "alignment-unavailable");
+      const segment =
+        Array.isArray(result) && result.length === 1
+          ? aligned(result[0], job.endMs - job.startMs)
+          : null;
+      if (segment === null) {
+        clear(job.turnId);
+        sink.gap(job.startMs, job.endMs, "alignment-unavailable");
         return;
       }
-      const accepted = decode(result, chunk.endMs - chunk.startMs);
-      if (accepted === null) {
-        fail();
-        return;
-      }
-      for (const segment of accepted) {
-        // A subscriber can synchronously revoke the lane during settlement.
-        if (closed || !fence.isCurrent(chunk.lease)) break;
-        sink.settle({
-          source: chunk.lease.source,
-          retention: chunk.lease.retention,
-          startMs: chunk.startMs + segment.startMs,
-          endMs: chunk.startMs + segment.endMs,
-          text: segment.text,
-        });
-      }
+      shown.delete(job.turnId);
+      sink.settle({
+        ...identity,
+        startMs: job.startMs + segment.startMs,
+        endMs: job.startMs + segment.endMs,
+        text: segment.text,
+      });
     } catch {
-      if (!closed) fail();
+      fail();
     } finally {
-      if (chunk.pcm.byteLength > 0) chunk.pcm.fill(0);
+      job.pcm.fill(0);
       clearTimeout(timeout);
       if (!closed) {
-        active = waiting.shift() ?? null;
-        if (active !== null) void run(active);
+        active = null;
+        const next = queue.shift();
+        if (next) void run(next);
       }
     }
-  };
+  }
 
   return {
     offer(lease: TranscriptionLease, frame: SpeechChunk): boolean {
@@ -180,29 +183,29 @@ export function createLocalSpeechIngress(
       )
         return false;
       const endMs = frame.startMs + (frame.pcm.length * 1000) / LOCAL_SPEECH_RATE;
-      if (!Number.isFinite(endMs) || endMs > Number.MAX_SAFE_INTEGER) return false;
-      if (active !== null && waiting.length >= MAX_WAITING_CHUNKS) {
-        sink.gap(frame.startMs, endMs, "capturing-overload");
-        return false;
+      // A longer snapshot contains the previous preview's entire audio prefix.
+      const earlier = queue.findIndex(
+        (job) => job.turnId === frame.turnId && job.kind === "preview",
+      );
+      if (earlier >= 0) queue.splice(earlier, 1)[0]?.pcm.fill(0);
+      if (queue.length >= MAX_WAITING) {
+        if (frame.kind === "preview") return false;
+        const expendable = queue.findIndex((job) => job.kind === "preview");
+        if (expendable >= 0) queue.splice(expendable, 1)[0]?.pcm.fill(0);
+        else {
+          if (active?.turnId === frame.turnId) active.discarded = true;
+          clear(frame.turnId);
+          sink.gap(frame.startMs, endMs, "capturing-overload");
+          return false;
+        }
       }
-      const pcm = new Float32Array(frame.pcm);
-      const chunk: AcceptedChunk = {
-        startMs: frame.startMs,
-        endMs,
-        pcm,
-        lease,
-      };
-      if (active === null) {
-        active = chunk;
-        void run(chunk);
-      } else {
-        waiting.push(chunk);
-      }
+      const job: Job = { ...frame, lease, endMs, pcm: frame.pcm.slice(), discarded: false };
+      const firstPreview = queue.findIndex((item) => item.kind === "preview");
+      if (active === null) void run(job);
+      else if (frame.kind === "final" && firstPreview >= 0) queue.splice(firstPreview, 0, job);
+      else queue.push(job);
       return true;
     },
-    /** Call in the same turn as a room/consent generation cut, before future ingress. */
-    cut(): void {
-      dispose("consent-cut");
-    },
+    cut: () => dispose("consent-cut"),
   };
 }

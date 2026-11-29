@@ -98,6 +98,7 @@ export function LocalTile({
       role="group"
       aria-label={tileName(local)}
       data-testid="km-local-tile"
+      data-meeting-tile=""
       data-video-processor={processor}
       className={tileClass}
     >
@@ -132,6 +133,7 @@ export function RemoteTile({
       role="group"
       aria-label={tileName(remote)}
       data-testid="km-remote-tile"
+      data-meeting-tile=""
       data-participant-identity={remote.identity}
       className={tileClass}
     >
