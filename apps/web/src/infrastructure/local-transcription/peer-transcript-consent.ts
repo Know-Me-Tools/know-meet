@@ -29,6 +29,7 @@ const keyFor = (sender: string, event: RequestIdentity) =>
 export function createPeerTranscriptConsent(
   port: LiveKitLocalSpeechRoomPort,
   changed: (view: readonly PeerTranscriptRequest[]) => void,
+  withdrawalAcknowledged?: (displayName: string) => void,
 ) {
   const requests = new Map<string, PeerTranscriptRequest>();
   const resolved = new Set<string>();
@@ -87,6 +88,7 @@ export function createPeerTranscriptConsent(
       if (event.status === "ended") {
         requests.delete(key);
         remember(key);
+        if (item.state === "withdrawing") withdrawalAcknowledged?.(item.displayName);
       } else if (item.state === "allowed") {
         requests.set(key, { ...item, state: "running" });
       }
@@ -120,7 +122,7 @@ export function createPeerTranscriptConsent(
         if (response === "decline" && queued && requests.get(key) === item) {
           requests.delete(key);
           remember(key);
-        } else if (!queued && response !== "decline" && requests.get(key) === optimistic) {
+        } else if (!queued && response === "allow" && requests.get(key) === optimistic) {
           requests.set(key, item);
         }
         // A queued withdrawal is not proof of a stop; only an exact ended

@@ -3,7 +3,7 @@
 // and the time on one line, the text below. Your messages sit at the end on an
 // `ember-soft` bubble; private messages from others on a `card` bubble; messages to
 // everyone from others are plain text. The audience is text on every message
-// ("Everyone", "Private to <name>", "Private to you"), with a lock glyph for private
+// ("Everyone", "Private to <name>", "Private from <name>"), with a lock glyph for private
 // ones, so it is never carried by colour or position alone. Scenario contract:
 // km-chat-message (data-audience), km-chat-message-text (exactly the text),
 // km-chat-message-audience.

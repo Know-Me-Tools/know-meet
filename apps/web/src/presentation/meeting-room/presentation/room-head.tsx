@@ -20,6 +20,8 @@ interface RoomHeadProps {
   readonly themeControl: React.ReactNode;
   /** The recording notice while a recording runs anywhere in the room; null otherwise. */
   readonly recordingIndicator: React.ReactNode;
+  readonly transcriptIndicator: React.ReactNode;
+  readonly inert: boolean;
 }
 
 function ConnectionChip({ connection }: { readonly connection: ConnectionState }) {
@@ -58,6 +60,8 @@ export function RoomHead({
   connection,
   themeControl,
   recordingIndicator,
+  transcriptIndicator,
+  inert,
 }: RoomHeadProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -65,7 +69,10 @@ export function RoomHead({
   }, []);
   const inCall = connection.status === "connected" || connection.status === "reconnecting";
   return (
-    <header className="flex min-h-header-h items-center gap-s3 px-s5 py-s3 max-bp768:gap-s2 max-bp768:px-s4 max-bp768:py-s2">
+    <header
+      inert={inert}
+      className="flex min-h-header-h flex-wrap items-center gap-s3 px-s5 py-s3 max-bp768:gap-s2 max-bp768:px-s4 max-bp768:py-s2"
+    >
       <span aria-hidden="true" className="inline-flex flex-none items-center text-foreground">
         <BrandMark />
       </span>
@@ -79,6 +86,7 @@ export function RoomHead({
         </span>
       </div>
       {recordingIndicator}
+      {transcriptIndicator}
       <ConnectionChip connection={connection} />
       {themeControl}
     </header>

@@ -34,9 +34,9 @@ import { AUDIENCE_EVERYONE } from "./src/wc-test-ids.ts";
 const TEST_TIMEOUT_MS = 5 * 60 * 1000;
 const C_ABSENCE_WINDOW_MS = 10_000;
 
-// ASSUMPTION (private wording): "Private to <name>". B's own view may say "you".
+// The local copy names the recipient. The delivered copy names the sender.
 const PRIVATE_TO_B_FOR_A = /private to Guest B/i;
-const PRIVATE_TO_B_FOR_B = /private to (Guest B|you)/i;
+const PRIVATE_TO_B_FOR_B = /^Private from Guest A$/;
 
 test.describe("WC-3 A private message reaches only its recipient", () => {
   test(

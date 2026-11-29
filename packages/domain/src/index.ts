@@ -101,6 +101,13 @@ export {
   type Support,
 } from "./conferencing/screen-share.ts";
 export {
+  type LocalTranscriptEntry,
+  type LocalTranscriptLine,
+  type TranscriptOccurrence,
+  transcriptOccurrences,
+  transcriptWords,
+} from "./conferencing/transcript-search.ts";
+export {
   type AudienceLabel,
   audienceLabel,
   type HistoryAudience,

@@ -13,12 +13,14 @@ import {
   type LocalSpeechSink,
 } from "./speech-ingress";
 import { openLocalSpeechWorker } from "./speech-worker-client";
+import { waitForSpeechCapabilities } from "./wait-for-speech-capabilities";
 
 type SpeechRoom = NonNullable<ReturnType<LiveKitLocalSpeechRoomPort["snapshot"]>>;
 type CaptureState =
   | "off"
   | "preparing"
   | "ready"
+  | "checking-peers"
   | "waiting-for-consent"
   | "waiting-for-audio"
   | "capturing"
@@ -32,6 +34,10 @@ interface BrowserLocalSpeechOptions {
   readonly meetingTimeMs: () => number;
   readonly stateChanged: (state: CaptureState) => void;
   readonly peersChanged: (peers: readonly PeerTranscriptRequest[]) => void;
+  readonly consentProgressChanged?: (
+    peers: readonly { displayName: string; agreed: boolean }[],
+  ) => void;
+  readonly withdrawalAcknowledged?: (displayName: string) => void;
   readonly sink: LocalSpeechSink;
 }
 
@@ -48,13 +54,30 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
   let ingress: ReturnType<typeof createLocalSpeechIngress> | null = null;
   let context: AudioContext | null = null;
   let pendingPrepare: AbortController | null = null;
+  let pendingCapabilityCheck: AbortController | null = null;
   let fence: LocalTranscriptionFence | null = null;
   let request: TranscriptionRequest | null = null;
-  const peers = createPeerTranscriptConsent(port, options.peersChanged);
+  const peers = createPeerTranscriptConsent(
+    port,
+    options.peersChanged,
+    options.withdrawalAcknowledged,
+  );
   let requestPeers: {
     readonly sids: readonly string[];
     readonly revision: number;
   } | null = null;
+  const endedRequests = new Map<
+    string,
+    { roomEpoch: string; revision: number; sids: readonly string[] }
+  >();
+  const showProgress = () => {
+    options.consentProgressChanged?.(
+      (requestPeers?.sids ?? []).map((sid) => ({
+        displayName: port.peerLabel(sid),
+        agreed: fence?.hasCurrentGrant(sid) === true,
+      })),
+    );
+  };
   let attaching = false;
   let closed = false;
   let localEpoch: string | null = null;
@@ -64,16 +87,19 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
   };
 
   const stopScope = (next: CaptureState, dropModel: boolean) => {
+    pendingCapabilityCheck?.abort();
+    pendingCapabilityCheck = null;
     fence?.stop();
     const ending = request;
     const endingPeers = requestPeers;
     request = null;
     requestPeers = null;
     attaching = false;
-    for (const remove of teardown) remove();
-    teardown.clear();
     ingress?.cut();
     ingress = null;
+    for (const remove of teardown) remove();
+    teardown.clear();
+    showProgress();
     if (dropModel) {
       endpoints?.close();
       endpoints = null;
@@ -83,13 +109,19 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
     if (audio !== null) void audio.close().catch(() => undefined);
     state(next);
     if (ending !== null && endingPeers !== null && endingPeers.sids.length > 0) {
-      void port.sendConsent(endingPeers.sids, {
-        kind: "status",
-        requestId: ending.id,
-        roomEpoch: ending.roomEpoch,
-        revision: endingPeers.revision,
-        status: "ended",
-      });
+      if (endedRequests.size >= 32) {
+        const oldest = endedRequests.keys().next();
+        if (!oldest.done) endedRequests.delete(oldest.value);
+      }
+      endedRequests.set(ending.id, { ...endingPeers, roomEpoch: ending.roomEpoch });
+      for (const sid of endingPeers.sids)
+        void port.sendConsent([sid], {
+          kind: "status",
+          requestId: ending.id,
+          roomEpoch: ending.roomEpoch,
+          revision: endingPeers.revision,
+          status: "ended",
+        });
     }
   };
 
@@ -127,6 +159,8 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
     }
     attaching = true;
     const input = createLocalSpeechIngress(guarded, endpoint, {
+      preview: sink.preview,
+      clearPreview: sink.clearPreview,
       settle: sink.settle,
       gap: sink.gap,
       unavailable: () => {
@@ -185,7 +219,20 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
       if (request !== null) stopScope("paused", ingress !== null);
       fence?.invalidateRoom();
     } else {
-      if (localEpoch !== null && localEpoch !== snapshot.roster.roomEpoch) peers.clear();
+      if (localEpoch !== null && localEpoch !== snapshot.roster.roomEpoch) {
+        peers.clear();
+        endedRequests.clear();
+      }
+      if (request && fence) {
+        fence.replaceRoster(snapshot.roster);
+        if (
+          requestPeers?.revision !== snapshot.roster.revision ||
+          request.roomEpoch !== snapshot.roster.roomEpoch ||
+          fence.state === "off" ||
+          fence.state === "waiting-for-room"
+        )
+          stopScope("paused", ingress !== null);
+      }
       localEpoch = snapshot.roster.roomEpoch;
       peers.prune(snapshot.roster.participantSessionIds);
     }
@@ -202,7 +249,26 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
       peers.request(sender, event);
       return;
     }
-    if (event.kind !== "response" || fence === null || request === null) return;
+    if (event.kind !== "response") return;
+    if (event.response === "withdraw") {
+      // Replay an already completed stop if the exact peer missed its acknowledgement.
+      const ended = endedRequests.get(event.requestId);
+      if (
+        ended?.roomEpoch === event.roomEpoch &&
+        ended.revision === event.revision &&
+        ended.sids.includes(sender)
+      ) {
+        void port.sendConsent([sender], {
+          kind: "status",
+          status: "ended",
+          requestId: event.requestId,
+          roomEpoch: event.roomEpoch,
+          revision: event.revision,
+        });
+        return;
+      }
+    }
+    if (fence === null || request === null || request.id !== event.requestId) return;
     fence.applyGrant({
       requestId: event.requestId,
       roomEpoch: event.roomEpoch,
@@ -211,13 +277,17 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
       response: event.response,
     });
     if (fence.state === "off") stopScope("paused", ingress !== null);
-    else if (fence.state === "admitted") void bindAudio(snapshot);
+    else {
+      showProgress();
+      if (fence.state === "admitted") void bindAudio(snapshot);
+    }
   });
 
   return {
     /** Called only by explicit model-download action. Never asks for room consent. */
     async prepare(preparation: Preparation): Promise<boolean> {
-      if (closed || request !== null || pendingPrepare !== null) return false;
+      if (closed || request !== null || pendingPrepare !== null || pendingCapabilityCheck !== null)
+        return false;
       endpoints?.close();
       endpoints = null;
       const attempt = new AbortController();
@@ -249,16 +319,35 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
     },
     /** Click to request consent after model readiness; no media before responses. */
     async request(retention: TranscriptionRequest["retention"]): Promise<boolean> {
-      const snapshot = port.snapshot();
-      if (closed || request !== null || snapshot === null) return false;
+      const initial = port.snapshot();
+      if (closed || request !== null || pendingCapabilityCheck !== null || initial === null)
+        return false;
+      let snapshot = initial;
       if (endpoints === null) {
         state("off");
         return false;
       }
-      if (!snapshot.roster.canAskEveryone) {
-        await port.checkCapability();
-        state("ready");
+      try {
+        context = new AudioContext({ sampleRate: LOCAL_SPEECH_RATE });
+        // Begin browser playback permission inside the opt-in click. The empty context
+        // has no source until every required purpose grant has been received.
+        void context.resume().catch(() => undefined);
+      } catch {
+        state("unavailable");
         return false;
+      }
+      if (!snapshot.roster.canAskEveryone) {
+        const attempt = new AbortController();
+        pendingCapabilityCheck = attempt;
+        state("checking-peers");
+        const capable = await waitForSpeechCapabilities(port, snapshot, attempt.signal);
+        if (closed || pendingCapabilityCheck !== attempt || attempt.signal.aborted) return false;
+        pendingCapabilityCheck = null;
+        if (capable === null || port.snapshot() !== capable) {
+          stopScope("ready", false);
+          return false;
+        }
+        snapshot = capable;
       }
       const chosen: TranscriptionRequest = {
         id: crypto.randomUUID(),
@@ -273,14 +362,8 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
       );
       roomFence.setModelReady(true);
       roomFence.replaceRoster(snapshot.roster);
-      if (!roomFence.begin(chosen)) return false;
-      try {
-        context = new AudioContext({ sampleRate: LOCAL_SPEECH_RATE });
-        // Begin browser playback permission inside the opt-in click. The empty context
-        // has no source until every required purpose grant has been received.
-        void context.resume().catch(() => undefined);
-      } catch {
-        state("unavailable");
+      if (!roomFence.begin(chosen)) {
+        stopScope("ready", false);
         return false;
       }
       fence = roomFence;
@@ -292,11 +375,13 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
         fromSessionId: snapshot.localSessionId,
         response: "allow",
       });
-      state("waiting-for-consent");
       const peers = snapshot.roster.participantSessionIds.filter(
         (id) => id !== snapshot.localSessionId,
       );
       requestPeers = { sids: peers, revision: snapshot.roster.revision };
+      state("waiting-for-consent");
+      showProgress();
+      if (request !== chosen) return false;
       if (peers.length === 0) {
         await bindAudio(snapshot);
         return request === chosen;
@@ -311,6 +396,11 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
       if (!sent && request === chosen) stopScope("paused", false);
       return sent && request === chosen;
     },
+    cancelRequest() {
+      if (pendingCapabilityCheck !== null || (request !== null && ingress === null))
+        stopScope("ready", false);
+      else if (request !== null) stopScope("paused", true);
+    },
     /** Display prompt first; never implicitly consent. Keep the ability to revoke. */
     answer: peers.answer,
     pause() {
@@ -322,6 +412,7 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
       closed = true;
       pendingPrepare?.abort();
       pendingPrepare = null;
+      endedRequests.clear();
       peers.clear();
       removeFacts();
       removeWire();

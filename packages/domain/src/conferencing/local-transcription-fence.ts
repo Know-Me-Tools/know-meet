@@ -169,6 +169,10 @@ export class LocalTranscriptionFence {
     }
   }
 
+  hasCurrentGrant(participantSessionId: string): boolean {
+    return this.request !== null && this.granted.has(participantSessionId);
+  }
+
   stop(): void {
     this.request = null;
     this.granted.clear();

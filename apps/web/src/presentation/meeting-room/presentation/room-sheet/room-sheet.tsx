@@ -1,21 +1,20 @@
 // TJ-ARCH-MOB-001 compliant
-// meet.html `.rsheet`: the room side sheet. A non-modal complementary region that slides
+// meet.html `.rsheet`: the media Settings side sheet. A non-modal region that slides
 // in from the end edge over the stage (`bg-2` fill, `radius-lg`; Flat 2.0, so no float
 // shadow: the fill and, below 1200, the `scrim` over the stage separate it). From 1200
 // the stage makes room for it; below 768 it spans the room body's width with only its
 // top corners rounded. It stays mounted while closed (hidden from everyone with
-// `visibility` and `inert`) so each pane keeps its state (a chat draft) and every panel
-// control's aria-controls always points at it. One pane shows at a time: Chat (wc04),
-// Settings (wc05). Escape or the pane's close button closes it and focus returns to
+// `visibility` and `inert`) so Settings keeps its state and its control's
+// aria-controls always points at it. Escape or the pane's close button closes it and focus returns to
 // the control that opened it. Motion: `dur-panel` / `ease-out` in, `dur-exit` /
 // `ease-in` out, translate only; instant under reduced motion.
 import { cn } from "@know-meet/ui/lib/utils";
 import type * as React from "react";
 
-/** Panes of the room sheet: Chat (wc04) and Settings, the "Audio and video" pane (wc05). */
-export type RoomPaneId = "chat" | "settings";
+/** Settings, the "Audio and video" pane (wc05). */
+export type RoomPaneId = "settings";
 
-export const ROOM_SHEET_ID = "km-room-sheet";
+export const ROOM_SHEET_ID = "km-room-settings-sheet";
 
 /** The id of the room bar control that opens a pane (focus returns there on close). */
 export function paneControlId(pane: RoomPaneId): string {

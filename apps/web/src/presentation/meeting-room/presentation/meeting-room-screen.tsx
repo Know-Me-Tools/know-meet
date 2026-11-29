@@ -68,6 +68,7 @@ export function MeetingRoomScreen({ themeControl }: { readonly themeControl: Rea
     >
       {live && !saving ? (
         <RoomView
+          key={code}
           services={services}
           snapshot={snapshot}
           code={code}

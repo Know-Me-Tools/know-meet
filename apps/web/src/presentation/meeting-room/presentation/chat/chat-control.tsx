@@ -3,8 +3,9 @@
 // (aria-controls the sheet, aria-expanded while that pane is open, active tone then)
 // and shows the count of messages received while the pane was closed, which is also in
 // its name. Scenario contract: km-room-chat-toggle.
+
+import { MEETING_PANEL_ID, panelControlId } from "../meeting-panel/meeting-panel-state";
 import { Ctl } from "../room-control";
-import { paneControlId, ROOM_SHEET_ID } from "../room-sheet/room-sheet";
 import { chatControlName } from "./chat-copy";
 
 interface ChatControlProps {
@@ -16,12 +17,12 @@ interface ChatControlProps {
 export function ChatControl({ open, unread, onToggle }: ChatControlProps) {
   return (
     <Ctl
-      id={paneControlId("chat")}
+      id={panelControlId("chat")}
       icon="chat"
       label="Chat"
       aria-label={chatControlName(unread)}
       tone={open ? "active" : "rest"}
-      aria-controls={ROOM_SHEET_ID}
+      aria-controls={MEETING_PANEL_ID}
       aria-expanded={open}
       data-testid="km-room-chat-toggle"
       badge={unread}

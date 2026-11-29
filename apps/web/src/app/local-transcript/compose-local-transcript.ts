@@ -3,6 +3,7 @@ import { supportsLocalSpeechCapture } from "../../infrastructure/local-transcrip
 import { composeBrowserLocalSpeech } from "../../infrastructure/local-transcription/compose-browser-local-speech";
 import { createLocalTranscriptStore } from "../../infrastructure/local-transcription/local-transcript-store";
 import { REVIEWED_SPEECH_PROFILE } from "../../infrastructure/local-transcription/reviewed-speech-profile";
+import type { SettledLocalSpeech } from "../../infrastructure/local-transcription/speech-ingress";
 import type {
   LocalTranscriptLine,
   LocalTranscriptServices,
@@ -17,6 +18,11 @@ const empty: LocalTranscriptView = {
   roomSupportsConsent: false,
   localCaptureSupported: false,
   lines: [],
+  captionStartId: 0,
+  provisionalLines: [],
+  downloadedBytes: 0,
+  consentProgress: [],
+  withdrawalAcknowledged: null,
   omittedLines: false,
   canKeep: false,
   saveStatus: "unsaved",
@@ -24,7 +30,6 @@ const empty: LocalTranscriptView = {
 
 export function composeLocalTranscript(canUseGuestStorage: () => boolean) {
   const profile = REVIEWED_SPEECH_PROFILE;
-  const supported = supportsLocalSpeechCapture();
   const listeners = new Set<() => void>();
   const store = createLocalTranscriptStore();
   // The current hosted product has guest profiles, not authenticated account
@@ -44,9 +49,12 @@ export function composeLocalTranscript(canUseGuestStorage: () => boolean) {
   };
   let view = empty;
   let sequence = 0;
+  const previewIds = new Map<string, number>();
+  const retainable = new WeakSet<LocalTranscriptLine>();
   let transcriptId: string | null = null;
   let saveAttempt: string | null = null;
   let activeRetention: "ephemeral" | "may-save-locally" = "ephemeral";
+  let latestRequest: symbol | null = null;
   let controller: ReturnType<typeof composeBrowserLocalSpeech> | null = null;
   let release: (() => void) | null = null;
   let preparation: AbortController | null = null;
@@ -55,12 +63,22 @@ export function composeLocalTranscript(canUseGuestStorage: () => boolean) {
     view = { ...view, ...patch };
     for (const listener of listeners) listener();
   };
-  const append = (line: Omit<LocalTranscriptLine, "id">, keep = false) => {
+  const append = (line: LocalTranscriptLine, keep: boolean, settledPreview?: number) => {
+    if (keep) retainable.add(line);
     const old = view.lines;
+    const lines = [...old.slice(1 - MAX_LINES), line];
+    const canKeep =
+      (keep && !line.gap) ||
+      (view.canKeep &&
+        (old.length < MAX_LINES || lines.some((item) => !item.gap && retainable.has(item))));
     set({
-      lines: [...old.slice(1 - MAX_LINES), { ...line, id: ++sequence }],
+      lines,
+      provisionalLines:
+        settledPreview === undefined
+          ? view.provisionalLines
+          : view.provisionalLines.filter((item) => item.id !== settledPreview),
       omittedLines: view.omittedLines || old.length === MAX_LINES,
-      canKeep: view.canKeep || keep,
+      canKeep,
       saveStatus: view.saveStatus === "saving" ? "saving" : "unsaved",
     });
   };
@@ -72,66 +90,91 @@ export function composeLocalTranscript(canUseGuestStorage: () => boolean) {
     release = null;
     controller?.close();
     controller = null;
+    latestRequest = null;
+    previewIds.clear();
     store.resetLiveSearch();
     transcriptId = null;
     activeRetention = "ephemeral";
-    set({
-      ...empty,
-      localCaptureSupported: supported,
-      state: supported ? "off" : "unavailable",
-    });
+    set({ ...empty, state: port ? "checking-device" : "off" });
     if (port === null) return;
     const roomOpenedAt = performance.now();
+    const attributed = (segment: SettledLocalSpeech, id: number): LocalTranscriptLine => {
+      const snapshot = port.snapshot();
+      const source = segment.source;
+      const observed = snapshot?.audio.find(
+        (item) =>
+          item.participantSessionId === source.participantSessionId &&
+          item.trackInstanceId === source.trackInstanceId,
+      );
+      return {
+        id,
+        startMs: segment.startMs,
+        windowStartMs: segment.windowStartMs,
+        endMs: segment.endMs,
+        text: segment.text,
+        gap: false,
+        speaker:
+          observed && source.participantSessionId === snapshot?.localSessionId
+            ? "You"
+            : (observed?.displayName ?? null),
+        speakerKey: source.participantSessionId,
+      };
+    };
     controller = composeBrowserLocalSpeech({
       requesterPrincipal: crypto.randomUUID(),
       port,
       meetingTimeMs: () => performance.now() - roomOpenedAt,
       stateChanged: (state) => {
         if (state === "waiting-for-consent") {
-          store.resetLiveSearch();
-          transcriptId = crypto.randomUUID();
-          set({
-            state,
-            lines: [],
-            omittedLines: false,
-            canKeep: false,
-            saveStatus: "unsaved",
-          });
+          transcriptId ??= crypto.randomUUID();
+          previewIds.clear();
+          set({ state, captionStartId: sequence + 1, provisionalLines: [] });
+        } else if (state !== "capturing" && state !== "waiting-for-audio") {
+          previewIds.clear();
+          set({ state, provisionalLines: [] });
         } else set({ state });
       },
       peersChanged: (peers) => set({ peers }),
+      consentProgressChanged: (consentProgress) => set({ consentProgress }),
+      withdrawalAcknowledged: (name) => set({ withdrawalAcknowledged: name }),
       sink: {
-        settle: ({ source, startMs, endMs, text, retention }) => {
+        preview: (segment) => {
+          const id = previewIds.get(segment.turnId) ?? ++sequence;
+          previewIds.set(segment.turnId, id);
+          const line = attributed(segment, id);
+          const prior = view.provisionalLines.find((item) => item.id === id);
+          if (prior?.text === line.text && prior.endMs === line.endMs) return;
+          set({
+            provisionalLines: [...view.provisionalLines.filter((item) => item.id !== id), line],
+          });
+        },
+        clearPreview: (turnId) => {
+          const id = previewIds.get(turnId);
+          if (id === undefined) return;
+          previewIds.delete(turnId);
+          set({ provisionalLines: view.provisionalLines.filter((item) => item.id !== id) });
+        },
+        settle: (segment) => {
+          const previewId = previewIds.get(segment.turnId);
+          previewIds.delete(segment.turnId);
           const keep =
-            retention === "may-save-locally" &&
-            activeRetention === retention &&
+            segment.retention === "may-save-locally" &&
+            activeRetention === segment.retention &&
             transcriptId !== null;
-          const observed = port
-            .snapshot()
-            ?.audio.find(
-              (item) =>
-                item.participantSessionId === source.participantSessionId &&
-                item.trackInstanceId === source.trackInstanceId,
-            );
-          append(
-            {
-              startMs,
-              endMs,
-              text,
-              gap: false,
-              speaker: observed?.displayName ?? null,
-            },
-            keep,
-          );
+          append(attributed(segment, previewId ?? ++sequence), keep, previewId);
         },
         gap: (startMs, endMs) =>
-          append({
-            startMs,
-            endMs,
-            text: "Some speech was not captured.",
-            gap: true,
-            speaker: null,
-          }),
+          append(
+            {
+              id: ++sequence,
+              startMs,
+              endMs,
+              text: "Some speech was not captured.",
+              gap: true,
+              speaker: null,
+            },
+            activeRetention === "may-save-locally" && transcriptId !== null,
+          ),
         unavailable: () => set({ state: "unavailable" }),
       },
     });
@@ -141,6 +184,11 @@ export function composeLocalTranscript(canUseGuestStorage: () => boolean) {
         roomSupportsConsent: room?.roster.canAskEveryone === true,
       }),
     );
+    const session = controller;
+    void supportsLocalSpeechCapture().then((supported) => {
+      if (controller !== session || view.state !== "checking-device") return;
+      set({ localCaptureSupported: supported, state: supported ? "off" : "unavailable" });
+    });
   };
 
   const services: LocalTranscriptServices = {
@@ -153,11 +201,18 @@ export function composeLocalTranscript(canUseGuestStorage: () => boolean) {
       };
     },
     async prepare() {
-      if (!supported || controller === null || preparation !== null) return false;
+      if (!view.localCaptureSupported || controller === null || preparation !== null) return false;
       const attempt = new AbortController();
       preparation = attempt;
+      set({ downloadedBytes: 0 });
       try {
-        return await controller.prepare({ ...profile, signal: attempt.signal });
+        return await controller.prepare({
+          ...profile,
+          signal: attempt.signal,
+          onProgress: (downloadedBytes) => {
+            if (preparation === attempt && !attempt.signal.aborted) set({ downloadedBytes });
+          },
+        });
       } finally {
         if (preparation === attempt) preparation = null;
       }
@@ -169,28 +224,40 @@ export function composeLocalTranscript(canUseGuestStorage: () => boolean) {
     async request(retention) {
       if (controller === null || view.state !== "ready") return false;
       if (retention === "may-save-locally" && !canUseGuestStorage()) return false;
+      const attempt = Symbol();
+      latestRequest = attempt;
       const prior = activeRetention;
       activeRetention = retention;
       const started = await controller.request(retention);
-      if (!started && view.state === "ready") activeRetention = prior;
+      if (!started && latestRequest === attempt && view.state === "ready") activeRetention = prior;
       return started;
     },
-    answer: async (key, response) => (await controller?.answer(key, response)) ?? false,
+    async answer(key, response) {
+      set({ withdrawalAcknowledged: null });
+      return (await controller?.answer(key, response)) ?? false;
+    },
+    cancelRequest: () => controller?.cancelRequest(),
+    async resume() {
+      const session = controller;
+      if (!session || view.state !== "paused") return false;
+      if (!(await services.prepare()) || controller !== session) return false;
+      return services.request(activeRetention);
+    },
     pause: () => controller?.pause(),
     canOfferRetention: canUseGuestStorage,
-    searchLive: (query) => store.searchLive(view.lines, query),
+    searchOccurrences: (query) => store.searchLive(view.lines, query),
+    async searchLive(query) {
+      const hits = await store.searchLive(view.lines, query);
+      return [...new Set(hits.map((hit) => hit.lineId))];
+    },
     async save() {
       const id = transcriptId;
-      if (
-        id === null ||
-        saveAttempt !== null ||
-        !view.canKeep ||
-        activeRetention !== "may-save-locally"
-      )
-        return;
-      const lines = view.lines;
+      if (id === null || saveAttempt !== null || !view.canKeep) return;
+      const snapshot = view.lines;
+      const lines = snapshot.filter((line) => retainable.has(line));
       const incomplete =
         view.omittedLines ||
+        lines.length < snapshot.length ||
         lines.some((line) => line.gap) ||
         view.state === "unavailable" ||
         view.state === "capturing" ||
@@ -211,7 +278,7 @@ export function composeLocalTranscript(canUseGuestStorage: () => boolean) {
           lines,
         );
         readableOwner(owner);
-        if (transcriptId === id) set({ saveStatus: view.lines === lines ? "saved" : "unsaved" });
+        if (transcriptId === id) set({ saveStatus: view.lines === snapshot ? "saved" : "unsaved" });
       } catch {
         if (transcriptId === id) set({ saveStatus: "unconfirmed" });
       } finally {

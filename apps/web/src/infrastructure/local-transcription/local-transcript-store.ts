@@ -1,8 +1,6 @@
-import type {
-  LocalTranscriptEntry,
-  LocalTranscriptLine,
-} from "../../presentation/guest-meeting/local-transcript-services";
+import type { LocalTranscriptEntry, LocalTranscriptLine } from "@know-meet/domain";
 import { adaptPglite, type HistoryDatabase } from "../history/history-database";
+import { createLiveTranscriptSearch } from "./live-transcript-search";
 
 const MAX_ENTRIES = 100;
 const MAX_LINES = 4_000;
@@ -75,9 +73,16 @@ async function open(storage: "retained" | "memory"): Promise<TranscriptDatabase>
   }
 }
 
+function openLiveSearch() {
+  const lifetime = new AbortController();
+  const connection = open("memory");
+  const index = connection.then(({ db }) => createLiveTranscriptSearch(db, lifetime));
+  return { connection, index, lifetime };
+}
+
 export function createLocalTranscriptStore() {
   let opening: Promise<TranscriptDatabase> | null = null;
-  let liveOpening: Promise<TranscriptDatabase> | null = null;
+  let liveSearch: ReturnType<typeof openLiveSearch> | null = null;
   const retained = () => {
     if (opening === null) {
       const attempt = open("retained");
@@ -102,31 +107,26 @@ export function createLocalTranscriptStore() {
   };
 
   const resetLiveSearch = () => {
-    const prior = liveOpening;
-    liveOpening = null;
-    void prior?.then((connection) => connection.close()).catch(() => undefined);
+    const prior = liveSearch;
+    liveSearch = null;
+    if (prior === null) return;
+    prior.lifetime.abort();
+    void prior.connection.then((connection) => connection.close()).catch(() => undefined);
   };
 
   return {
     resetLiveSearch,
     async searchLive(lines: readonly LocalTranscriptLine[], query: string) {
-      const searchable = lines.filter((line) => !line.gap).map(({ id, text }) => ({ id, text }));
-      if (searchable.length === 0) return [];
-      liveOpening ??= open("memory");
-      const attempt = liveOpening;
+      if (!lines.length || !query.trim()) return [];
+      liveSearch ??= openLiveSearch();
+      const attempt = liveSearch;
       try {
-        const { db } = await attempt;
-        if (liveOpening !== attempt) return [];
-        const result = await db.query<{ readonly id: number }>(
-          `/* kmt-live-lexical-search */
-           SELECT line.id FROM jsonb_to_recordset($1::jsonb) AS line(id integer, text text)
-           WHERE regexp_split_to_array(lower(line.text), ${SEARCH_TOKENS})
-             @> array_remove(regexp_split_to_array(lower($2::text), ${SEARCH_TOKENS}), '')`,
-          [JSON.stringify(searchable), query],
-        );
-        return liveOpening === attempt ? result.rows.map(({ id }) => id) : [];
+        const search = await attempt.index;
+        if (liveSearch !== attempt) return [];
+        const hits = await search(lines, query);
+        return liveSearch === attempt ? hits : [];
       } catch (error) {
-        if (liveOpening === attempt) resetLiveSearch();
+        if (liveSearch === attempt) resetLiveSearch();
         throw error;
       }
     },

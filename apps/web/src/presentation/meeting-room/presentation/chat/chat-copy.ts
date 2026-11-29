@@ -9,7 +9,6 @@ import { badgeText } from "../room-control";
 export const CHAT_COPY = {
   title: "Meeting chat",
   lede: "People who join later don’t see earlier messages.",
-  close: "Close chat",
   logLabel: "Chat messages",
   emptyHeading: "No messages yet",
   emptyText: "Say hello, or share a link with the room.",

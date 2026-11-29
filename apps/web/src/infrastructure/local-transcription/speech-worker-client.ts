@@ -18,6 +18,7 @@ interface PreparationOptions {
   readonly signal: AbortSignal;
   readonly verifiedManifestDigest: string;
   readonly manifestPath: string;
+  readonly onProgress?: (loadedBytes: number) => void;
 }
 
 function scopedPath(value: unknown): value is string {
@@ -63,7 +64,7 @@ function readResources(value: unknown): SpeechRuntimeResources | null {
   return { bundle, modelRoot, modelKey, wasmRoot, files };
 }
 
-async function prepareManifest(options: PreparationOptions): Promise<SpeechRuntimeResources> {
+async function prepareManifest(options: PreparationOptions) {
   const { signal, verifiedManifestDigest, manifestPath } = options;
   signal.throwIfAborted();
   if (
@@ -111,11 +112,12 @@ async function prepareManifest(options: PreparationOptions): Promise<SpeechRunti
     JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
   );
   if (resources === null) throw new Error("manifest resources not admitted");
-  return resources;
+  return { resources, manifestBytes: size };
 }
 
 interface PendingReply {
   readonly requestId: number;
+  readonly preview?: ((text: string) => void) | undefined;
   readonly settle: (value: unknown) => void;
   readonly reject: (reason: Error) => void;
 }
@@ -124,7 +126,8 @@ interface PendingReply {
 export async function openLocalSpeechWorker(
   options: PreparationOptions,
 ): Promise<LocalSpeechEndpoint> {
-  const resources = await prepareManifest(options);
+  const { resources, manifestBytes } = await prepareManifest(options);
+  options.onProgress?.(manifestBytes);
   options.signal.throwIfAborted();
   const worker = new Worker(ENTRY, { type: "module" });
   let pending: PendingReply | null = null;
@@ -147,6 +150,19 @@ export async function openLocalSpeechWorker(
       value.id !== pending.requestId
     )
       return;
+    if ("loadedBytes" in value) {
+      if (
+        typeof value.loadedBytes === "number" &&
+        Number.isSafeInteger(value.loadedBytes) &&
+        value.loadedBytes >= 0
+      )
+        options.onProgress?.(manifestBytes + value.loadedBytes);
+      return;
+    }
+    if ("preview" in value) {
+      if (typeof value.preview === "string") pending.preview?.(value.preview);
+      return;
+    }
     const completing = pending;
     pending = null;
     if ("ok" in value && value.ok === true && "result" in value) completing.settle(value.result);
@@ -155,14 +171,19 @@ export async function openLocalSpeechWorker(
   worker.onerror = shutdown;
   worker.onmessageerror = shutdown;
 
-  const send = async (message: object, signal: AbortSignal, buffers: Transferable[] = []) => {
+  const send = async (
+    message: object,
+    signal: AbortSignal,
+    buffers: Transferable[] = [],
+    preview?: (text: string) => void,
+  ) => {
     if (closed || pending !== null || signal.aborted) throw new Error("local worker unavailable");
     const requestId = ++id;
     const handleAbort = () => shutdown();
     signal.addEventListener("abort", handleAbort, { once: true });
     try {
       return await new Promise<unknown>((settle, reject) => {
-        pending = { requestId, settle, reject };
+        pending = { requestId, settle, reject, preview };
         try {
           worker.postMessage({ id: requestId, ...message }, buffers);
         } catch (problem) {
@@ -183,9 +204,14 @@ export async function openLocalSpeechWorker(
     throw problem;
   }
   return {
-    transcribe: async (samples, signal) => {
+    transcribe: async (samples, signal, kind, preview) => {
       const transferable = new Float32Array(samples);
-      return send({ type: "transcribe", samples: transferable }, signal, [transferable.buffer]);
+      return send(
+        { type: "transcribe", samples: transferable, kind },
+        signal,
+        [transferable.buffer],
+        preview,
+      );
     },
     close: shutdown,
   };

@@ -2,7 +2,7 @@
 // meet.html `nav.controls` for the guest room (acceptance R2-R5, R9; section 3; wc04):
 // the clock (left, hidden below 900), the media group (mic, camera, Share, then Record,
 // wc10 task 10.4, prototype order) and the end
-// group (the panel controls: Chat, then the Settings slot wc05 fills; Copy join link in
+// group (Captions, Transcript, Chat and Settings; Copy join link in
 // the Invite slot, O-4; Leave). Mic, camera and Share are action buttons whose name and
 // label change, with no aria-pressed (K-1); `data-state` carries on/off. Leave opens the
 // prototype dialog (O-7).
@@ -97,6 +97,7 @@ const barClass = cn(
   "max-bp900:flex max-bp900:justify-center",
   "max-bp768:flex-nowrap max-bp768:justify-start max-bp768:gap-s2 max-bp768:overflow-x-auto max-bp768:overscroll-x-contain max-bp768:scroll-px-s3 max-bp768:px-s3 max-bp768:pt-s2 max-bp768:pb-s3",
   "max-bp768:[scrollbar-width:none] max-bp768:[&::-webkit-scrollbar]:hidden",
+  "max-bp600:pb-[max(var(--spacing-s3),env(safe-area-inset-bottom))]",
 );
 
 const groupClass = "flex flex-none flex-nowrap items-center gap-s2";
@@ -110,19 +111,17 @@ export interface RoomControlsProps {
   readonly share: ScreenShareControlProps;
   /** The Record control (`km-room-record`, wc10), after Share in the media group. */
   readonly recordControl: React.ReactNode;
-  /**
-   * Controls that open a room side-sheet pane, in bar order: Chat (wc04), then
-   * Settings (`km-room-settings`, wc05). Rendered at the start of the end group.
-   */
+  /** Caption and panel controls, rendered at the start of the end group. */
   readonly panelControls: React.ReactNode;
   readonly onCopyLink: () => void;
   readonly onLeave: () => void;
+  readonly inert: boolean;
 }
 
 export function RoomControls(props: RoomControlsProps) {
   const { micOn, cameraOn } = props;
   return (
-    <nav aria-label="Meeting controls" className={barClass}>
+    <nav aria-label="Meeting controls" className={barClass} inert={props.inert}>
       <div className="flex items-center max-bp900:hidden">
         <RoomClock startedAt={props.startedAt} />
       </div>

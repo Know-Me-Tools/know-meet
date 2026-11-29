@@ -101,7 +101,19 @@ export default defineConfig({
     {
       name: "packaged-gpu",
       grep: /@gpu/,
-      use: { ...chromiumWithFakeMedia, headless: false, baseURL: PACKAGED_BASE_URL },
+      use: {
+        ...chromiumWithFakeMedia,
+        headless: false,
+        baseURL: PACKAGED_BASE_URL,
+        launchOptions: {
+          args: [
+            ...chromiumWithFakeMedia.launchOptions.args,
+            ...(process.env["MR_SFU_SPKI"]
+              ? [`--ignore-certificate-errors-spki-list=${process.env["MR_SFU_SPKI"]}`]
+              : []),
+          ],
+        },
+      },
     },
     {
       name: "hosted",

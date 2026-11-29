@@ -1,5 +1,5 @@
 // TJ-ARCH-MOB-001 compliant
-// meet.html `colsFor` on resize: tile columns follow the stage width. The stage
+// Tile rows follow the viewport and participant count. The stage
 // scrolls vertically when tiles overflow; while it does and holds no focusable
 // control of its own, it joins the tab order so keyboard users can scroll it
 // (RV-23 focusable region; axe scrollable-region-focusable).
@@ -22,7 +22,7 @@ export function useStageLayout(ref: RefObject<HTMLElement | null>, tileCount: nu
     const stage = ref.current;
     if (stage === null) return undefined;
     const measure = () => {
-      const width = stage.clientWidth || window.innerWidth;
+      const width = window.innerWidth;
       const overflows = stage.scrollHeight > stage.clientHeight + 1;
       const hasControl = stage.querySelector(FOCUSABLE) !== null;
       const next = { columns: columnsFor(tileCount, width), scrollable: overflows && !hasControl };
@@ -35,7 +35,11 @@ export function useStageLayout(ref: RefObject<HTMLElement | null>, tileCount: nu
     observer.observe(stage);
     const grid = stage.firstElementChild;
     if (grid !== null) observer.observe(grid);
-    return () => observer.disconnect();
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
   }, [ref, tileCount]);
   return layout;
 }

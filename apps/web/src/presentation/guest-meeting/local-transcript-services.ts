@@ -1,9 +1,22 @@
-import type { TranscriptionRequest } from "@know-meet/domain";
+import type {
+  LocalTranscriptEntry,
+  LocalTranscriptLine,
+  TranscriptionRequest,
+  TranscriptOccurrence,
+} from "@know-meet/domain";
+
+export type {
+  LocalTranscriptEntry,
+  LocalTranscriptLine,
+  TranscriptOccurrence,
+} from "@know-meet/domain";
 
 export type LocalTranscriptState =
   | "off"
+  | "checking-device"
   | "preparing"
   | "ready"
+  | "checking-peers"
   | "waiting-for-consent"
   | "waiting-for-audio"
   | "capturing"
@@ -21,22 +34,6 @@ export interface LocalTranscriptPeer {
   readonly state: "pending" | "allowed" | "running" | "withdrawing";
 }
 
-export interface LocalTranscriptLine {
-  readonly id: number;
-  readonly startMs: number;
-  readonly endMs: number;
-  readonly text: string;
-  readonly gap: boolean;
-  readonly speaker: string | null;
-}
-
-export interface LocalTranscriptEntry {
-  readonly id: string;
-  readonly label: string;
-  readonly savedAt: string;
-  readonly incomplete: boolean;
-}
-
 export interface LocalTranscriptView {
   readonly state: LocalTranscriptState;
   readonly peers: readonly LocalTranscriptPeer[];
@@ -44,6 +41,11 @@ export interface LocalTranscriptView {
   readonly roomSupportsConsent: boolean;
   readonly localCaptureSupported: boolean;
   readonly lines: readonly LocalTranscriptLine[];
+  readonly captionStartId: number;
+  readonly provisionalLines: readonly LocalTranscriptLine[];
+  readonly downloadedBytes: number;
+  readonly consentProgress: readonly { readonly displayName: string; readonly agreed: boolean }[];
+  readonly withdrawalAcknowledged: string | null;
   readonly omittedLines: boolean;
   readonly canKeep: boolean;
   readonly saveStatus: "unsaved" | "saving" | "saved" | "unconfirmed";
@@ -58,7 +60,10 @@ export interface LocalTranscriptServices {
   readonly request: (retention: TranscriptionRequest["retention"]) => Promise<boolean>;
   readonly answer: (key: string, response: "allow" | "decline" | "withdraw") => Promise<boolean>;
   readonly pause: () => void;
+  readonly cancelRequest: () => void;
+  readonly resume: () => Promise<boolean>;
   readonly canOfferRetention: () => boolean;
+  readonly searchOccurrences: (query: string) => Promise<readonly TranscriptOccurrence[]>;
   readonly searchLive: (query: string) => Promise<readonly number[]>;
   readonly save: () => Promise<void>;
   readonly saved: {

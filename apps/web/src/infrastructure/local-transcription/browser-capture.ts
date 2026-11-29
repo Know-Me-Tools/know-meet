@@ -1,8 +1,8 @@
 import type { LocalTranscriptionFence, TranscriptionLease } from "@know-meet/domain";
-import { LOCAL_SPEECH_RATE, MAX_SPEECH_CHUNK_MS, type SpeechChunk } from "./speech-ingress";
+import { LOCAL_SPEECH_RATE, type SpeechChunk } from "./speech-ingress";
+import { CAPTURE_FRAME_SAMPLES, createSpeechTurnWindow } from "./speech-turn-window";
 
 const WORKLET = "/capabilities/local-speech/transcription-pcm-worklet.js";
-const MAX_SAMPLES = (LOCAL_SPEECH_RATE * MAX_SPEECH_CHUNK_MS) / 1_000;
 const PROCESSOR = "know-meet-local-speech-pcm";
 
 interface CaptureTrackOptions {
@@ -98,20 +98,26 @@ export async function bindLocalTranscriptionTrack(
       }
     }
     if (!valid()) return null;
-    const startedAt = Math.floor(options.meetingTimeMs());
-    if (!Number.isSafeInteger(startedAt) || startedAt < 0) throw new Error("invalid meeting clock");
     input = context.createMediaStreamSource(new MediaStream([track]));
     processor = new AudioWorkletNode(context, PROCESSOR, {
       numberOfInputs: 1,
       numberOfOutputs: 1,
       outputChannelCount: [1],
-      processorOptions: { samplesPerChunk: MAX_SAMPLES },
     });
     silentOutput = context.createGain();
     silentOutput.gain.value = 0;
     const port = processor.port;
     const toMilliseconds = (samples: number) => (samples * 1_000) / LOCAL_SPEECH_RATE;
-    let accountedThrough = 0;
+    const startedAt = Math.floor(options.meetingTimeMs());
+    if (!Number.isSafeInteger(startedAt) || startedAt < 0) throw new Error("invalid meeting clock");
+    const audioStartSample = Math.round(context.currentTime * LOCAL_SPEECH_RATE);
+    const meetingTime = (sample: number) =>
+      Math.max(0, startedAt + Math.round(toMilliseconds(sample - audioStartSample)));
+    let accountedThrough: number | null = null;
+    const window = createSpeechTurnWindow(
+      (frame) => options.onFrame(lease, frame),
+      (start, end) => options.onGap(start, end, "consent-cut"),
+    );
     port.onmessage = (event: MessageEvent<unknown>) => {
       const value = event.data;
       if (typeof value !== "object" || value === null) return;
@@ -123,18 +129,16 @@ export async function bindLocalTranscriptionTrack(
           options.onCut();
           return;
         }
-        if ("gap" in value || "silence" in value) {
-          const silence = "silence" in value;
-          const interval = readSampleInterval(silence ? value.silence : value.gap);
+        if ("gap" in value) {
+          const interval = readSampleInterval(value.gap);
           if (interval === null) return;
-          accountedThrough = Math.max(accountedThrough, interval.end);
-          if (!silence) {
-            options.onGap(
-              startedAt + Math.floor(toMilliseconds(interval.start)),
-              startedAt + Math.ceil(toMilliseconds(interval.end)),
-              "capturing-overload",
-            );
-          }
+          window.discontinuity();
+          accountedThrough = interval.end;
+          options.onGap(
+            meetingTime(interval.start),
+            meetingTime(interval.end),
+            "capturing-overload",
+          );
           return;
         }
         if (
@@ -143,18 +147,22 @@ export async function bindLocalTranscriptionTrack(
           !Number.isSafeInteger(value.offset) ||
           value.offset < 0 ||
           pcm === null ||
-          pcm.length === 0 ||
-          pcm.length > MAX_SAMPLES
+          pcm.length !== CAPTURE_FRAME_SAMPLES
         )
           return;
-        accountedThrough = Math.max(accountedThrough, value.offset + pcm.length);
-        options.onFrame(lease, {
-          startMs: startedAt + Math.floor(toMilliseconds(value.offset)),
-          pcm,
-        });
+        if (accountedThrough !== null && value.offset > accountedThrough) {
+          window.discontinuity();
+          options.onGap(
+            meetingTime(accountedThrough),
+            meetingTime(value.offset),
+            "capturing-overload",
+          );
+        }
+        accountedThrough = value.offset + pcm.length;
+        window.frame(meetingTime(value.offset), pcm);
       } finally {
         pcm?.fill(0);
-        if (!closed && ("pcm" in value || "silence" in value)) port.postMessage("ack");
+        if (!closed && "pcm" in value) port.postMessage("ack");
       }
     };
     processor.onprocessorerror = () => {
@@ -167,13 +175,13 @@ export async function bindLocalTranscriptionTrack(
       return null;
     }
     input.connect(processor);
-    const audioStartedAt = context.currentTime;
     processor.connect(silentOutput).connect(context.destination);
     markUncoveredTail = () => {
-      const coveredUntil = startedAt + Math.floor(toMilliseconds(accountedThrough));
+      window.cut();
+      const coveredUntil = meetingTime(accountedThrough ?? audioStartSample);
       const cutAt = Math.min(
         Math.floor(options.meetingTimeMs()),
-        startedAt + Math.floor((context.currentTime - audioStartedAt) * 1_000),
+        meetingTime(Math.floor(context.currentTime * LOCAL_SPEECH_RATE)),
       );
       // An open window was never transferred. Record only its missing time range.
       if (cutAt > coveredUntil) options.onGap(coveredUntil, cutAt, "consent-cut");

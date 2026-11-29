@@ -1,0 +1,174 @@
+{
+  "phase": "web-meeting-refactor",
+  "boundary": "B5",
+  "attempt": 11,
+  "status": "PASS",
+  "contractRevision": 31,
+  "contractDigest": "8f5c56d7fb760335dd812ed08a5f5cd163d0b7c682698d794cb3fe3115d1c685",
+  "candidateFingerprint": "37ce2603863e70d6d78996d82c59f0c93ba4eb372a7b4d611499a1e73bb0e524",
+  "acceptanceBindingsFingerprint": "692cb7f07e7c3774defaeae3e354135e318c6a334089fccd07bdc908c286a7d8",
+  "rawReceiptSha256": "de7f8780011da1bcc2bd784585843029e1c1529939f8f7168c514a0e3a696c1a",
+  "originalLocalReceiptSha256": "b5e31f61809ea531198e94e1a94594c589b890c71fb32433a05550000b8795c1",
+  "closureEvidenceSha256": "75d710e479bae2fcec6eef61da79664697b127adce9e003cd9be6afc733f8c59",
+  "packagedImageDigests": {
+    "proxy": "sha256:5d8bb9437d74a600ec5dbf90c035451c724dc33eac8d3a71078f6f8612c345f6",
+    "token-service": "sha256:d9f5481deaa0c4c8ef089996065c01f669adc2962c74df5bd03a8157fa056709",
+    "web": "sha256:2271f65a2e96b449026f4acc5775753ae9a46848a684b4ec92b9e2820ce18f1d"
+  },
+  "packagedCommandSeconds": 1355.731767,
+  "commands": [
+    {
+      "id": "packaged-build",
+      "exitCode": 0
+    },
+    {
+      "id": "packaged-start",
+      "exitCode": 0
+    },
+    {
+      "id": "meeting-scenarios",
+      "exitCode": 0
+    },
+    {
+      "id": "meeting-controls",
+      "exitCode": 0
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "MR-1",
+      "name": "Hear a word while it is being spoken",
+      "scenario": "PASS",
+      "control": "PASS",
+      "observed": "All twenty cues covered. Fifteen first correct words within one second and all twenty within two seconds. The no-credit control passed."
+    },
+    {
+      "id": "MR-2",
+      "name": "Read earlier turns and return to live",
+      "scenario": "PASS",
+      "control": "PASS",
+      "observed": "Earlier reading position held during new settled turns and both return-to-live routes worked. The live-tail control passed."
+    },
+    {
+      "id": "MR-3",
+      "name": "Find each mention in its conversation",
+      "scenario": "PASS",
+      "control": "PASS",
+      "observed": "The three cue 02 instances were acoustically attributed. Each settled occurrence was navigable with surrounding turns, and live follow returned. Wrong matches and query failure were distinguished."
+    },
+    {
+      "id": "MR-4",
+      "name": "Keep the meeting stage stable",
+      "scenario": "PASS",
+      "control": "PASS",
+      "observed": "Stage stability, desktop dock resizing, compact overlay placement and dismissal passed."
+    },
+    {
+      "id": "MR-5",
+      "name": "Follow captions while looking at video",
+      "scenario": "PASS",
+      "control": "PASS",
+      "observed": "Desktop and compact captions, denied-capability control, and both physical Samsung peer cases passed."
+    },
+    {
+      "id": "MR-6",
+      "name": "Control who can transcribe and save",
+      "scenario": "PASS",
+      "control": "PASS",
+      "observed": "Consent, withdrawal, late joins and stale acknowledgment passed. The replacement source was audible to the peer but reached the worker only after both fresh matching grants."
+    },
+    {
+      "id": "MR-7",
+      "name": "Chat with the intended audience",
+      "scenario": "PASS",
+      "control": "PASS",
+      "observed": "Group and private delivery passed with independent recipient and non-recipient observations."
+    },
+    {
+      "id": "MR-8",
+      "name": "Keep speech and identifiers on the requester’s device",
+      "scenario": "PASS",
+      "control": "PASS",
+      "observed": "Separate Save, quota denial, capture-only and omitted-Save isolation, cold reopen, and calibrated egress passed."
+    },
+    {
+      "id": "MR-9",
+      "name": "Use the whole meeting interface across web layouts",
+      "scenario": "PASS",
+      "control": "PASS",
+      "observed": "Both legs verified header and active-panel geometry at 375, 768, 1024 and 1440 pixels in both themes. Physical touch, keyboard, chat and consent passed."
+    }
+  ],
+  "safetyChecks": [
+    {
+      "id": "capture-authority",
+      "scenarioIds": [
+        "MR-1",
+        "MR-5",
+        "MR-6"
+      ],
+      "status": "PASS",
+      "observed": "Exclusion across withdrawal and microphone replacement, renewed unanimous grant, and the no-credit control passed."
+    },
+    {
+      "id": "local-retention",
+      "scenarioIds": [
+        "MR-3",
+        "MR-6",
+        "MR-8"
+      ],
+      "status": "PASS",
+      "observed": "Explicit versus omitted Save, capture-only isolation, quota denial, cold reopen and calibrated egress passed."
+    },
+    {
+      "id": "chat-audience",
+      "scenarioIds": [
+        "MR-7"
+      ],
+      "status": "PASS",
+      "observed": "Intended group and private delivery and private non-recipient exclusion passed."
+    },
+    {
+      "id": "usable-meeting",
+      "scenarioIds": [
+        "MR-2",
+        "MR-4",
+        "MR-5",
+        "MR-6",
+        "MR-9"
+      ],
+      "status": "PASS",
+      "observed": "All eight width and theme cells, stable stage, keyboard and touch paths, unsupported-device behavior, and physical Samsung checks passed."
+    }
+  ],
+  "firstWordLatency": {
+    "coldPreparationMs": 3079,
+    "denominator": 20,
+    "withinOneSecond": 15,
+    "withinTwoSeconds": 20,
+    "uncovered": 0
+  },
+  "physicalMobileWeb": {
+    "model": "Samsung SM-S936U",
+    "os": "Android 17",
+    "browser": "Chrome 158.0.8127.42",
+    "coverage": "Peer experience with local recognition unavailable",
+    "scenarios": [
+      "MR-5",
+      "MR-9"
+    ],
+    "scenario": "PASS",
+    "control": "PASS",
+    "verified": [
+      "Trusted HTTPS and LiveKit signaling",
+      "Bidirectional decoded media and stopped-media control",
+      "Matching packaged app and four served assets",
+      "Touch, keyboard layout, chat and consent",
+      "Prior Android permission bits and flags restored"
+    ]
+  },
+  "independentReview": {
+    "ui": "PASS",
+    "security": "PASS under revision 31"
+  }
+}

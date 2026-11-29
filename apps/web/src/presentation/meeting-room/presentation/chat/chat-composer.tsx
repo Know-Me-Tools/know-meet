@@ -82,17 +82,25 @@ export function ChatComposer({ remotes, inputRef, onSend }: ChatComposerProps) {
   const submit = () => {
     if (!canSend) return;
     const sentChoice = choice;
+    const sentText = text;
     setSending(true);
-    void onSend(text, sentChoice).then((result) => {
+    void onSend(sentText, sentChoice).then((result) => {
       setSending(false);
       if (result.ok) {
-        setText("");
+        setText((draft) => (draft === sentText ? "" : draft));
         setError(null);
-        inputRef.current?.focus({ preventScroll: true });
+        const input = inputRef.current;
+        if (
+          input?.offsetHeight &&
+          input.closest("[inert]") === null &&
+          input.form?.contains(document.activeElement)
+        ) {
+          input.focus({ preventScroll: true });
+        }
         return;
       }
       const name = sentChoice.kind === "private" ? sentChoice.name : null;
-      setError(chatSendErrorText(result.error, text, name));
+      setError(chatSendErrorText(result.error, sentText, name));
     });
   };
 

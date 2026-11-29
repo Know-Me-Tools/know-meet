@@ -1,0 +1,15 @@
+{
+  "phase": "web-meeting-refactor",
+  "contractAmendments": 30,
+  "contractCausedBlocked": 1,
+  "closeoutBudgetHolds": 1,
+  "notExercisedInitial": 0,
+  "notExercisedAtClosure": 0,
+  "repairAttemptsUsed": 11,
+  "repairAttemptsAllowed": 11,
+  "initialReviewFindings": {
+    "high": 2
+  },
+  "unresolvedReviewFindings": 0,
+  "postClosureEscapesObserved": 0
+}

@@ -85,12 +85,12 @@ export function toChatAudience(choice: AudienceChoice): ChatAudience {
 
 /**
  * The audience line on a message: "Everyone", "Private to <name>" for one this client
- * sent, "Private to you" for one it received. `recipientName` is the name the message
+ * sent, "Private from <name>" for one it received. `recipientName` is the name the message
  * was sent to (kept at send time, since the recipient may have left since).
  */
 export function messageAudienceLabel(message: ChatMessage, recipientName: string | null): string {
   if (message.audience.kind === "everyone") return AUDIENCE_EVERYONE_LABEL;
-  if (message.direction === "received") return "Private to you";
+  if (message.direction === "received") return `Private from ${message.fromName}`;
   return `Private to ${recipientName ?? "someone who left"}`;
 }
 
