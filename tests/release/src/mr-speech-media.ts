@@ -38,7 +38,7 @@ interface ConsentSend {
   at: number;
   text: string;
 }
-interface SpeechBrowser extends Window {
+type SpeechBrowser = typeof window & {
   __mrPlay?: (wave: string, at: number) => Promise<number>;
   __mrBins: (since: number) => Bin[];
   __mrNextTick: (offset: number) => number | null;
@@ -47,7 +47,7 @@ interface SpeechBrowser extends Window {
   __mrConsentSends: () => ConsentSend[];
   __mrBreakSearch: () => void;
   __mrSearchFault: () => boolean;
-}
+};
 
 export async function instrument(context: BrowserContext) {
   await context.addInitScript(() => {
