@@ -314,7 +314,7 @@ test("H-15 empty sources and isolated profile reject fabricated facts @history-c
   await seedHistory(page);
   await page.goto(route(ledger.one));
   await rename(page, override);
-  const other = await browser.newContext({ baseURL });
+  const other = await browser.newContext(baseURL === undefined ? {} : { baseURL });
   try {
     const reader = await other.newPage();
     await seedHistory(reader);

@@ -166,8 +166,10 @@ export async function observeInput(context: BrowserContext) {
             let x = 0,
               y = 0;
             for (let j = 0; j < size; j++) {
-              x += pcm[k + j] * Math.cos(j * angle);
-              y += pcm[k + j] * Math.sin(j * angle);
+              const sample = pcm[k + j];
+              if (sample === undefined) throw Error("Incomplete PCM observer window");
+              x += sample * Math.cos(j * angle);
+              y += sample * Math.sin(j * angle);
             }
             peak = Math.max(peak, (2 * Math.hypot(x, y)) / size);
           }

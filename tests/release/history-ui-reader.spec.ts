@@ -89,7 +89,10 @@ test("H-3 search opens the exact authorized passage and chat message @history-wo
   });
   await expect(many.locator(".hw-hit")).toHaveCount(3);
   const all = many.getByRole("button", { name: /See all .* matches/ });
-  const total = Number((await all.textContent()).match(/\d+/)?.[0]);
+  const label = await all.textContent();
+  const count = label?.match(/\d+/)?.[0];
+  if (!count) throw Error("The reveal control did not report its total match count");
+  const total = Number(count);
   expect(total).toBeGreaterThan(3);
   await all.click();
   await expect(many.locator(".hw-hit")).toHaveCount(total);

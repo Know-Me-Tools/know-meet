@@ -34,7 +34,7 @@ export async function observeHistory(page: Page, markers: readonly string[], onL
     const p = message.params;
     if (!p) return;
     if (message.method === "Network.requestWillBeSent") {
-      const r = p.request as {
+      const r = p["request"] as {
         url: string;
         method: string;
         headers: unknown;
@@ -44,13 +44,13 @@ export async function observeHistory(page: Page, markers: readonly string[], onL
       };
       if (!/^https?:/.test(r.url)) return;
       const request =
-        scope === "worker" && targetId && typeof p.requestId === "string"
-          ? { targetId, requestId: p.requestId, method: r.method, url: r.url, finished: false }
+        scope === "worker" && targetId && typeof p["requestId"] === "string"
+          ? { targetId, requestId: p["requestId"], method: r.method, url: r.url, finished: false }
           : undefined;
       inspect(`${scope}:url`, r.url);
       inspect(`${scope}:headers`, r.headers);
       inspect(`${scope}:body`, r.postData, request);
-      if (p.type === "Ping") inspect(`${scope}:beacon`, r.postData);
+      if (p["type"] === "Ping") inspect(`${scope}:beacon`, r.postData);
       for (const [name, value] of Object.entries(r.headers ?? {})) {
         if (name.toLowerCase() === "referer") inspect(`${scope}:referrer`, value);
       }
@@ -61,15 +61,16 @@ export async function observeHistory(page: Page, markers: readonly string[], onL
         gaps.push(`${scope}:opaque upload`);
     } else if (scope === "worker" && message.method === "Network.loadingFinished") {
       for (const { request } of matches)
-        if (request && request.targetId === targetId && request.requestId === p.requestId)
+        if (request && request.targetId === targetId && request.requestId === p["requestId"])
           request.finished = true;
     } else if (message.method === "Network.requestWillBeSentExtraInfo")
-      inspect(`${scope}:headers`, p.headers);
-    else if (message.method === "Network.webSocketCreated") inspect(`${scope}:socket-url`, p.url);
+      inspect(`${scope}:headers`, p["headers"]);
+    else if (message.method === "Network.webSocketCreated")
+      inspect(`${scope}:socket-url`, p["url"]);
     else if (message.method === "Network.webSocketWillSendHandshakeRequest")
-      inspect(`${scope}:socket-headers`, p.request);
+      inspect(`${scope}:socket-headers`, p["request"]);
     else if (message.method === "Network.webSocketFrameSent") {
-      const frame = p.response as { opcode: number; payloadData: string };
+      const frame = p["response"] as { opcode: number; payloadData: string };
       inspect(
         `${scope}:socket`,
         frame.opcode === 2

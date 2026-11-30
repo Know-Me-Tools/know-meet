@@ -17,13 +17,19 @@ import { blocked } from "./src/release-env.ts";
 import { expectMessage, sendChat, wireHas, wireLacks } from "./src/wc-chat.ts";
 import { joinRoom } from "./src/wc-room.ts";
 
-const entries = (page: Page, occurrence: string) =>
-  catalogSql(
+async function entries(page: Page, occurrence: string) {
+  const rows = await catalogSql(
     page,
     "SELECT t.id,t.revision,s.id,s.text FROM history_transcript t JOIN history_segment s ON (s.owner,s.entry_id)=(t.owner,t.id) WHERE t.occurrence_id=" +
       literal(occurrence) +
       " AND NOT s.gap ORDER BY s.id",
   );
+  return rows.map(([id, revision, segment, text]) => {
+    if (id === undefined || revision === undefined || segment === undefined || text === undefined)
+      throw Error("Incomplete retained transcript row");
+    return [id, revision, segment, text] as const;
+  });
+}
 for (const control of [false, true]) {
   test(
     "H-1 " +
@@ -84,8 +90,11 @@ for (const control of [false, true]) {
           .toMatch(/return the amber ledger/i);
         const revised = await entries(a.page, one.id);
         expect(revised.some((row) => /copper lantern/i.test(row[3]))).toBe(false);
-        expect(new Set(revised.map((r) => r[0]))).toEqual(new Set([first[0][0]]));
-        expect(Number(revised[0][1])).toBeGreaterThan(Number(first[0][1]));
+        const [originalEntry] = first;
+        const [revisedEntry] = revised;
+        if (!originalEntry || !revisedEntry) throw Error("Missing the original or revised save");
+        expect(new Set(revised.map((r) => r[0]))).toEqual(new Set([originalEntry[0]]));
+        expect(Number(revisedEntry[1])).toBeGreaterThan(Number(originalEntry[1]));
         for (const row of first.filter((r) => /amber ledger/i.test(r[3]))) {
           expect(revised.some((r) => r[2] === row[2] && r[3] === row[3])).toBe(true);
         }

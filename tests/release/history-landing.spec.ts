@@ -231,6 +231,12 @@ test("H-16 @history-workspace save, cold History search and direct sources, plus
   );
 });
 
+declare global {
+  interface Window {
+    historyProvisionalSamples?: Set<string>;
+  }
+}
+
 async function captureOnly(baseURL: string | undefined, info: TestInfo) {
   await withRoom(baseURL, info, async (room) => {
     const { a, b, c } = room;
@@ -239,7 +245,7 @@ async function captureOnly(baseURL: string | undefined, info: TestInfo) {
     await transcribe(room, false, info);
     await a.page.evaluate(() => {
       const samples = new Set<string>();
-      Object.assign(window, { historyProvisionalSamples: samples });
+      window.historyProvisionalSamples = samples;
       new MutationObserver(() => {
         for (const item of document.querySelectorAll("[data-provisional]")) {
           const text = item.textContent?.trim();
@@ -254,9 +260,10 @@ async function captureOnly(baseURL: string | undefined, info: TestInfo) {
     });
     await emitSpeech(a.page, "ephemeral", info);
     await settled(a.page, /silver compass/i);
-    const provisional = await a.page.evaluate(() => [
-      ...(window as Window & { historyProvisionalSamples: Set<string> }).historyProvisionalSamples,
-    ]);
+    const provisional = await a.page.evaluate(() => {
+      if (!window.historyProvisionalSamples) throw Error("Provisional History observer is missing");
+      return [...window.historyProvisionalSamples];
+    });
     if (!provisional.length)
       throw blocked("no actual provisional marker was visible before settlement");
     await expect(

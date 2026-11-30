@@ -44,7 +44,14 @@ export function decode(path: string, reference: PhraseSource) {
   };
   expect(probe.frames.length).toBeGreaterThan(2);
   const times = probe.frames.map((f) => Number(f.best_effort_timestamp_time) * 1000);
-  expect(times.every((t, i) => Number.isFinite(t) && (i === 0 || t > times[i - 1]))).toBe(true);
+  const [firstPtsMs] = times;
+  if (firstPtsMs === undefined) throw Error("No decoded audio timestamps");
+  expect(
+    times.every((time, index) => {
+      const previous = times[index - 1];
+      return Number.isFinite(time) && (index === 0 || (previous !== undefined && time > previous));
+    }),
+  ).toBe(true);
   const decoder = execFileSync("ffmpeg", ["-version"], {
     encoding: "utf8",
   }).split("\n")[0];
@@ -69,8 +76,9 @@ export function decode(path: string, reference: PhraseSource) {
     ],
     { maxBuffer: 80 * 1024 * 1024 },
   );
-  const observed = reference.intervals.map(([left, right, hz], i) => {
-    const windows: { t: number; amplitude: number }[] = [];
+  type ToneWindow = { t: number; amplitude: number };
+  const decodedTones = reference.intervals.map(([left, right, hz], i) => {
+    const windows: ToneWindow[] = [];
     for (let offset = 0; offset + windowSamples <= samples.length / 2; offset += windowSamples) {
       const a = energy(samples, offset, hz);
       const neighbors = Math.max(
@@ -82,34 +90,45 @@ export function decode(path: string, reference: PhraseSource) {
     }
     expect(windows.length, `decoded fixture tone ${hz} must be measurable`).toBeGreaterThan(2);
     // Select the one coherent, sustained tone; human speech can have a few isolated bins.
-    const runs: (typeof windows)[] = [];
+    const runs: [ToneWindow, ...ToneWindow[]][] = [];
     for (const item of windows) {
       const run = runs.at(-1);
-      if (!run?.length || item.t - run[run.length - 1].t > (i === 1 ? 150 : 40)) runs.push([item]);
+      const previous = run?.at(-1);
+      if (!run || !previous || item.t - previous.t > (i === 1 ? 150 : 40)) runs.push([item]);
       else run.push(item);
     }
     const expectedDuration = ((right - left) * 1000) / rate;
     const matching = runs.filter((run) => {
-      const d = run[run.length - 1].t + 20 - run[0].t;
+      const last = run.at(-1) ?? run[0];
+      const d = last.t + 20 - run[0].t;
       return Math.abs(d - expectedDuration) <= Math.max(80, expectedDuration * 0.15);
     });
     expect(matching, `one distinguishable decoded signature for ${hz}`).toHaveLength(1);
-    const run = matching[0];
+    const [run] = matching;
+    if (!run) throw Error(`Missing decoded tone run for ${hz}`);
     if (i === 1) {
       // The marker alternates strong and weak 100-ms pulses. Require actual modulation.
       const peak = Math.max(...run.map((w) => w.amplitude));
       const bins = run.filter((w) => w.amplitude > 0.58 * peak).map((w) => w.t);
-      expect(bins.filter((t, k) => k && t - bins[k - 1] > 60).length).toBeGreaterThanOrEqual(2);
+      const pulseGaps = bins.filter((time, index) => {
+        const previous = bins[index - 1];
+        return previous !== undefined && time - previous > 60;
+      });
+      expect(pulseGaps.length).toBeGreaterThanOrEqual(2);
     }
-    return { start: run[0].t, end: run[run.length - 1].t + 20, hz };
+    const last = run.at(-1) ?? run[0];
+    return { start: run[0].t, end: last.t + 20, hz };
   });
-  expect(observed[0].end).toBeLessThan(observed[1].start);
-  expect(observed[1].end).toBeLessThan(observed[2].start);
+  const [leading, marker, trailing, ...additional] = decodedTones;
+  if (!leading || !marker || !trailing) throw Error("Missing decoded marker or guard tone");
+  const observed = [leading, marker, trailing, ...additional] as const;
+  expect(leading.end).toBeLessThan(marker.start);
+  expect(marker.end).toBeLessThan(trailing.start);
   return {
     observed,
     decoder,
     resolutionMs: (windowSamples / rate) * 1000,
-    firstPtsMs: times[0],
+    firstPtsMs,
     lastPtsMs: times.at(-1),
     frames: times.length,
     pcmHash: createHash("sha256").update(samples).digest("hex"),
@@ -127,5 +146,8 @@ export function matches(candidate: Interval, observed: readonly Range[]) {
     end: candidate.end + candidate.error,
   };
   const overlap = (r: Range) => expanded.start < r.end && expanded.end > r.start;
-  return overlap(observed[1]) && !overlap(observed[0]) && !overlap(observed[2]);
+  const [leading, marker, trailing] = observed;
+  if (!leading || !marker || !trailing)
+    throw Error("Timing comparison requires a marker and two guards");
+  return overlap(marker) && !overlap(leading) && !overlap(trailing);
 }

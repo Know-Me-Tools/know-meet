@@ -13,6 +13,13 @@ import {
 import { leave } from "./src/meeting-flow";
 import { participantInContext, startRoom } from "./src/wc-room";
 
+declare global {
+  interface Window {
+    historyInputs?: string[];
+    slowHistoryTiming?: { busy: number; skeleton: number; complete: number };
+  }
+}
+
 function calendarBucket(epoch: number, now: Date) {
   const midnight = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const stamp = new Date(epoch);
@@ -37,7 +44,7 @@ test("H-2 browse local occurrences, paginate and reach words in two inputs @hist
   expect(await ids()).toEqual(expected.slice(0, 50).map((e) => e.id));
   await page.evaluate(() => {
     const observed: string[] = [];
-    Object.assign(window, { historyInputs: observed });
+    window.historyInputs = observed;
     document.addEventListener(
       "click",
       (ev) => {
@@ -51,9 +58,10 @@ test("H-2 browse local occurrences, paginate and reach words in two inputs @hist
   });
   await openOne(page);
   await expect(reader(page).getByText("return the amber ledger", { exact: true })).toBeVisible();
-  const inputLedger = await page.evaluate(
-    () => (window as Window & { historyInputs: string[] }).historyInputs,
-  );
+  const inputLedger = await page.evaluate(() => {
+    if (!window.historyInputs) throw Error("History input observer is missing");
+    return window.historyInputs;
+  });
   expect(inputLedger).toHaveLength(2);
   await info.attach("deliberate-inputs", {
     body: JSON.stringify(inputLedger),
@@ -138,7 +146,7 @@ test("H-2 a chat-only occurrence, empty filters and empty catalog do not expose 
     });
     await slow.addInitScript(() => {
       const timings = { busy: 0, skeleton: 0, complete: 0 };
-      Object.assign(window, { slowHistoryTiming: timings });
+      window.slowHistoryTiming = timings;
       new MutationObserver(() => {
         const list = document.querySelector(".hw-list-scroll");
         if (list?.getAttribute("aria-busy") === "true" && !timings.busy)
@@ -167,14 +175,10 @@ test("H-2 a chat-only occurrence, empty filters and empty catalog do not expose 
       timeout: 30_000,
     });
     await expect(slow.getByText("Loading history…")).toHaveCount(0);
-    const held = await slow.evaluate(
-      () =>
-        (
-          window as Window & {
-            slowHistoryTiming: { busy: number; skeleton: number; complete: number };
-          }
-        ).slowHistoryTiming,
-    );
+    const held = await slow.evaluate(() => {
+      if (!window.slowHistoryTiming) throw Error("History read timing observer is missing");
+      return window.slowHistoryTiming;
+    });
     await info.attach("held-read", {
       body: JSON.stringify({ delayedRequests, ...held }),
       contentType: "application/json",

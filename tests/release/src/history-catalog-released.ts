@@ -36,16 +36,16 @@ async function sources() {
   if (expected.revision !== revision || expected.pglite !== "0.5.16") {
     throw blocked("released writer source revision or package changed");
   }
-  async function source(file: Module) {
-    const text = await readFile(path.join(root, `${file}.ts`), "utf8");
+  async function source(file: Module, sourceRoot: string) {
+    const text = await readFile(path.join(sourceRoot, `${file}.ts`), "utf8");
     const hash = createHash("sha256").update(text).digest("hex");
     if (hash !== expected[file]) throw blocked("released writer source digest changed");
     return { hash, js: stripTypeScriptTypes(text, { mode: "strip" }) };
   }
   const [store, database, worker] = await Promise.all([
-    source("store"),
-    source("database"),
-    source("worker"),
+    source("store", root),
+    source("database", root),
+    source("worker", root),
   ] as const);
   return { store, database, worker };
 }

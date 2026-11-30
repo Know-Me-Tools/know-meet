@@ -162,6 +162,7 @@ export async function withRoom(
       ).toBeGreaterThanOrEqual(0);
       const epoch = ids[index + 1];
       expect(epoch, "same admission produced a clock epoch").toBeDefined();
+      if (!epoch) throw blocked("missing clock epoch for the independently issued visit");
       expect(flushedAt, "flush follows the visit's clock issuance").toBeGreaterThanOrEqual(
         epoch.at,
       );

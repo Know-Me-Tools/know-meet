@@ -36,7 +36,7 @@ async function compareClip(
 ) {
   const { phrase, receipt: speech, frames: receipt, beforeRequest } = capture;
   const words = phrase === "return" ? /return the amber ledger/i : /^\s*amber ledger\b/i;
-  const line = segments.find((r) => words.test(r[0]));
+  const line = segments.find(([text]) => text !== undefined && words.test(text));
   expect(line, "a retained real ASR line must carry the spoken marker").toBeDefined();
   if (!line?.[1]) throw Error("The retained marker lacks transcript timing");
   const segment: TranscriptCaptureTiming = JSON.parse(line[1]);
@@ -64,6 +64,7 @@ async function compareClip(
   ).toEqual(clip);
   const events = capture.observation.diagnostics.filter(({ detail }) => detail.clipId === id);
   if (!id) throw blocked("missing the exact cold-decoded clip identity");
+  if (!file) throw blocked("missing the file name for the cold-decoded clip");
   const indexed = events.find(({ detail }) => detail.kind === "indexed")?.detail;
   await verifyColdRecordingVideo(info.outputPath(`${phrase}-finalized.webm`), id, indexed, info);
   expect(events.map(({ detail }) => detail)).toEqual(
@@ -274,20 +275,12 @@ for (const control of [false, true]) {
           const comparisonErrors: unknown[] = [];
           for (const [index, item] of captures.entries()) {
             const result = decodes[index];
-            if (result?.status !== "fulfilled")
+            const row = clips[index];
+            if (!row || result?.status !== "fulfilled")
               throw blocked(`Missing finalized decode for ${item.clipId}`);
             try {
               comparisons.push(
-                await compareClip(
-                  page,
-                  pane,
-                  segments,
-                  clips[index],
-                  item,
-                  admission,
-                  result.value,
-                  info,
-                ),
+                await compareClip(page, pane, segments, row, item, admission, result.value, info),
               );
             } catch (error) {
               comparisonErrors.push(error);
@@ -365,8 +358,10 @@ for (const control of [false, true]) {
                 " RETURNING id,timing::text",
             );
             expect(changed).toHaveLength(1);
-            expect(changed[0][0]).toBe(id);
-            expect(JSON.parse(changed[0][1] || "null")).toEqual(variant);
+            const [updatedRow] = changed;
+            if (!updatedRow) throw Error("Timing control did not update the selected clip");
+            expect(updatedRow[0]).toBe(id);
+            expect(JSON.parse(updatedRow[1] || "null")).toEqual(variant);
             const updated = await coverageUI(page);
             const challenged = updated
               .locator("li")

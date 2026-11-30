@@ -133,14 +133,16 @@ for (const control of [false, true]) {
           }
           const label = name === "Ada" ? "Private to Ben" : "Private from Ada";
           expect(hits).toHaveLength(1);
-          expect(hits[0].slice(0, 4)).toEqual([
+          const [hit] = hits;
+          if (!hit) throw Error("Missing the persisted private delivery");
+          expect(hit.slice(0, 4)).toEqual([
             name === "Ada" ? "sent" : "received",
             "Ada",
             "private",
             "Ben",
           ]);
-          expect(Number(hits[0][4])).toBeGreaterThanOrEqual(receipts.before);
-          expect(Number(hits[0][4])).toBeLessThanOrEqual(receipts.after);
+          expect(Number(hit[4])).toBeGreaterThanOrEqual(receipts.before);
+          expect(Number(hit[4])).toBeLessThanOrEqual(receipts.after);
           await privateResults.getByRole("button", { name: /Chat.*private moss/i }).click();
           const row = page.getByTestId("km-history-message").filter({ hasText: "private moss" });
           await expect(row).toBeVisible();

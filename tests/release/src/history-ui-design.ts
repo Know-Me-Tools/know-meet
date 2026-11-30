@@ -94,16 +94,20 @@ type DesignMeeting = {
   chat: { from: string; t: number; text: string; private?: string }[];
   lines: [number, string, string | number][];
 };
+declare global {
+  interface Window {
+    KMHistoryData?: {
+      SPK: Record<string, { name: string }>;
+      SEED: (Omit<DesignMeeting, "start"> & { start: Date })[];
+    };
+  }
+}
+
 export async function populateDesign(candidate: Page, ref: Page) {
   const data = await ref.evaluate(() => {
-    const { SPK, SEED } = (
-      window as Window & {
-        KMHistoryData: {
-          SPK: Record<string, { name: string }>;
-          SEED: (Omit<DesignMeeting, "start"> & { start: Date })[];
-        };
-      }
-    ).KMHistoryData;
+    const reference = window.KMHistoryData;
+    if (!reference) throw Error("Missing prototype meeting data");
+    const { SPK, SEED } = reference;
     return { speakers: SPK, meetings: SEED.map((m) => ({ ...m, start: m.start.getTime() })) };
   });
   const owner = quote(ledger.owner),
