@@ -1,7 +1,8 @@
 // TJ-ARCH-MOB-001 compliant
-import { awaitStorageLeader } from "./storage-worker-startup";
+
 import { HISTORY_WORKER_GROUP } from "./history-constants";
 import { adaptPglite, type HistoryDatabase } from "./history-database";
+import { awaitStorageLeader } from "./storage-worker-startup";
 
 /**
  * Opens the shared history database from this tab: starts the history worker and joins

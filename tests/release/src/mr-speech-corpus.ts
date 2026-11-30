@@ -175,7 +175,7 @@ export function loadCue(cue: Cue) {
     homedir(),
     ".local/share/knowmeet-takeover/web-meeting-refactor",
     cue.folder,
-    cue.key + ".wav",
+    `${cue.key}.wav`,
   );
   const bytes = readFileSync(filename);
   if (createHash("sha256").update(bytes).digest("hex") !== cue.sha)

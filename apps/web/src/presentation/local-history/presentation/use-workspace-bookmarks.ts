@@ -1,6 +1,7 @@
 // TJ-ARCH-MOB-001 compliant
-import { useLayoutEffect, useRef } from "react";
+
 import type { RefObject } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { Filter } from "./workspace-sidebar";
 
 type Bookmark = {

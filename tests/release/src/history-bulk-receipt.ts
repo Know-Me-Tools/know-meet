@@ -22,7 +22,9 @@ export function observeDeletionWrite(page: Page) {
     const original = BroadcastChannel.prototype.postMessage;
     let channel: BroadcastChannel | undefined;
     let values: (string | null)[] = [];
-    let tag = "", commitCall = "", committedAt = 0;
+    let tag = "",
+      commitCall = "",
+      committedAt = 0;
     const returnedIds: string[] = [];
     const completion = Promise.withResolvers<DeletionWrite>();
     const timeout = window.setTimeout(() => {
@@ -55,36 +57,57 @@ export function observeDeletionWrite(page: Page) {
       }
       return params;
     }
-    interface Reply { name?: string; text?: string; fields?: (string | null)[] }
+    interface Reply {
+      name?: string;
+      text?: string;
+      fields?: (string | null)[];
+    }
     BroadcastChannel.prototype.postMessage = function (this: BroadcastChannel, message: unknown) {
       const call = message as { type?: string; method?: string; callId?: string; args?: unknown[] };
-      if (this.name.startsWith("pglite-tab:") && !this.name.startsWith("pglite-tab:history-fixture-")
-          && call?.type === "rpc-call" && typeof call.callId === "string") {
+      if (
+        this.name.startsWith("pglite-tab:") &&
+        !this.name.startsWith("pglite-tab:history-fixture-") &&
+        call?.type === "rpc-call" &&
+        typeof call.callId === "string"
+      ) {
         const callId = call.callId;
         const after = (observe: (messages: Reply[]) => void) => {
-          const receive = (e: MessageEvent<{ callId?: string; type?: string; result?: Reply[] }>) => {
+          const receive = (
+            e: MessageEvent<{ callId?: string; type?: string; result?: Reply[] }>,
+          ) => {
             if (e.data?.callId !== callId) return;
             this.removeEventListener("message", receive);
-            if (e.data.type === "rpc-return") observe(Array.isArray(e.data.result) ? e.data.result : []);
+            if (e.data.type === "rpc-return")
+              observe(Array.isArray(e.data.result) ? e.data.result : []);
           };
           this.addEventListener("message", receive);
         };
         const packet = call.args?.[0];
         if (call.method === "execProtocolStream" && packet instanceof Uint8Array) {
-          if (!channel && packet[0] === 80 && /INSERT INTO history_hidden_group\s*\(/i.test(decode.decode(packet))) {
+          if (
+            !channel &&
+            packet[0] === 80 &&
+            /INSERT INTO history_hidden_group\s*\(/i.test(decode.decode(packet))
+          ) {
             channel = this;
           } else if (channel === this && packet[0] === 66 && !tag) {
             values = parameters(packet);
           } else if (channel === this && packet[0] === 69 && !tag) {
-            after(messages => {
+            after((messages) => {
               for (const m of messages) {
-                if (m.name === "dataRow" && typeof m.fields?.[0] === "string") returnedIds.push(m.fields[0]);
+                if (m.name === "dataRow" && typeof m.fields?.[0] === "string")
+                  returnedIds.push(m.fields[0]);
                 if (m.name === "commandComplete" && m.text?.startsWith("INSERT ")) tag = m.text;
               }
             });
-          } else if (channel === this && tag && packet[0] === 81 && decode.decode(packet.subarray(5,-1)) === "COMMIT") {
-            after(messages => {
-              if (messages.some(m => m.name === "commandComplete" && m.text === "COMMIT")) {
+          } else if (
+            channel === this &&
+            tag &&
+            packet[0] === 81 &&
+            decode.decode(packet.subarray(5, -1)) === "COMMIT"
+          ) {
+            after((messages) => {
+              if (messages.some((m) => m.name === "commandComplete" && m.text === "COMMIT")) {
                 commitCall = callId;
                 committedAt = Date.now();
               }
@@ -96,8 +119,16 @@ export function observeDeletionWrite(page: Page) {
             completion.resolve({
               writerChannel: this.name,
               selectedGroup: values.slice(4),
-              owner: values[0] ?? null, receipt: values[1] ?? null, deadline: Number(values[2]), bulk: values[3] ?? null,
-              returnedIds, tag, commitCall, flushCall: callId, committedAt, flushedAt: Date.now(),
+              owner: values[0] ?? null,
+              receipt: values[1] ?? null,
+              deadline: Number(values[2]),
+              bulk: values[3] ?? null,
+              returnedIds,
+              tag,
+              commitCall,
+              flushCall: callId,
+              committedAt,
+              flushedAt: Date.now(),
             });
           });
         }

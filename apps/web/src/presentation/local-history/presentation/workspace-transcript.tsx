@@ -27,8 +27,7 @@ function save(e: WorkspaceEntry, t: ReaderTranscript, format: (typeof formats)[n
   );
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download =
-    (e.title.replace(/[^\p{L}\p{N} ._-]+/gu, "-").trim() || "Transcript") + "." + format;
+  anchor.download = `${e.title.replace(/[^\p{L}\p{N} ._-]+/gu, "-").trim() || "Transcript"}.${format}`;
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
@@ -205,7 +204,7 @@ export function TranscriptReader({
       .map((g) => {
         shown.add(g.startMs);
         return (
-          <div className="hw-gap" key={"gap-" + g.startMs}>
+          <div className="hw-gap" key={`gap-${g.startMs}`}>
             <span className="hw-time">{timestamp(g.startMs)}</span>
             <span>{duration(g.endMs - g.startMs)} not captured</span>
           </div>

@@ -214,5 +214,5 @@ export async function control(page: Page, action: Parameters<Observer["control"]
       action,
     ))
   )
-    throw blocked("no correlated packet or reply available for " + action);
+    throw blocked(`no correlated packet or reply available for ${action}`);
 }

@@ -46,15 +46,15 @@
 .hw-meeting-head {
   padding-bottom: var(--s3);
 }
-.hw-title-line .hw-entry-heading {
-  flex: 1;
-  min-width: 0;
-  font-weight: 700;
-}
 .hw-entry-heading,
 .hw-results h2 {
   font-size: var(--text-2xl);
   overflow-wrap: anywhere;
+}
+.hw-title-line .hw-entry-heading {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
 }
 .hw-title-line {
   gap: var(--s4);
@@ -118,8 +118,7 @@
 }
 .hw-source-cards > div,
 .hw-result-group,
-.hw-clip-list li,
-.hw-chats li p {
+.hw-clip-list li {
   padding: var(--s4);
   border-radius: var(--radius-10);
   background: var(--surface);
@@ -169,9 +168,6 @@
 }
 .hw-chats li[data-sent="true"] {
   justify-items: end;
-}
-.hw-chats li[data-sent="true"] p {
-  background: var(--ember-soft);
 }
 .hw-chats p,
 .hw-turn p,
@@ -270,8 +266,7 @@
   padding: calc(var(--s1) / 2) var(--s2);
   margin-inline: calc(-1 * var(--s2));
 }
-.hw-turn p,
-.hw-overview section > p {
+.hw-turn p {
   line-height: 1.65;
 }
 .hw-gap {
@@ -294,6 +289,17 @@
 .hw-warning p {
   margin-top: var(--s1);
   font-size: var(--text-sm);
+}
+.hw-overview section > p {
+  line-height: 1.65;
+}
+.hw-chats li p {
+  padding: var(--s4);
+  border-radius: var(--radius-10);
+  background: var(--surface);
+}
+.hw-chats li[data-sent="true"] p {
+  background: var(--ember-soft);
 }
 .hw-root mark {
   color: var(--on-selected);

@@ -7,8 +7,8 @@ import type {
   WorkspaceEntry,
 } from "../application/workspace-model";
 import { bytes } from "../application/workspace-reading";
-import { Action, Icon } from "./workspace-controls";
 import { useDelayedFlag } from "./use-delayed-flag";
+import { Action, Icon } from "./workspace-controls";
 import { WorkspaceEntryList } from "./workspace-entry-list";
 
 export const filterNames = ["Transcript", "Chat", "Recording"] as const;
@@ -79,10 +79,14 @@ export function WorkspaceSidebar(p: SidebarProps) {
               onChange={(e) => p.setQuery(e.target.value)}
             />
             {p.query ? (
-              <button type="button" aria-label="Clear search" onClick={() => {
-                p.setQuery("");
-                p.input.current?.focus();
-              }}>
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  p.setQuery("");
+                  p.input.current?.focus();
+                }}
+              >
                 <Icon name="x" />
               </button>
             ) : (
@@ -93,7 +97,7 @@ export function WorkspaceSidebar(p: SidebarProps) {
             Search
           </button>
         </form>
-        <div className="hw-chips" aria-label="Saved content filters">
+        <section className="hw-chips" aria-label="Saved content filters">
           {filterNames.map((name, i) => (
             <button
               type="button"
@@ -105,7 +109,7 @@ export function WorkspaceSidebar(p: SidebarProps) {
               {name}
             </button>
           ))}
-        </div>
+        </section>
         {p.model.migrationPending && (
           <p className="hw-list-status" role="status">
             {p.model.legacyOnly
@@ -113,13 +117,19 @@ export function WorkspaceSidebar(p: SidebarProps) {
               : "Migration paused. Older transcripts are still available from their original store."}
           </p>
         )}
-        <div id="hw-browse-scroll" className="hw-list-scroll" aria-busy={p.model.status === "loading"}>
+        <div
+          id="hw-browse-scroll"
+          className="hw-list-scroll"
+          aria-busy={p.model.status === "loading"}
+        >
           {slow && (
             <p className="hw-skeleton" role="status">
               Loading history…
             </p>
           )}
-          {p.results ? p.results : (
+          {p.results ? (
+            p.results
+          ) : (
             <>
               {p.model.status === "ready" && !p.rows.length && (
                 <div className="hw-empty">
@@ -170,7 +180,7 @@ export function WorkspaceSidebar(p: SidebarProps) {
           <Icon name="chevron-right" />
         </button>
       </div>
-      <div className="hw-side-rail" aria-label="Meeting shortcuts">
+      <section className="hw-side-rail" aria-label="Meeting shortcuts">
         <Action
           icon="search"
           aria-label="Search History"
@@ -200,7 +210,7 @@ export function WorkspaceSidebar(p: SidebarProps) {
           aria-label="Saved on this device"
           onClick={p.storage}
         />
-      </div>
+      </section>
     </aside>
   );
 }

@@ -44,7 +44,7 @@ export const requestBox = (page: Page) =>
 export const state = (page: Page, name: string) =>
   panel(page)
     .locator('[role="status"][data-state]')
-    .filter({ hasText: new RegExp("^" + name + "$") });
+    .filter({ hasText: new RegExp(`^${name}$`) });
 export const lines = (page: Page) =>
   panel(page).locator("li[data-line-id] p:not([data-provisional]):not([data-gap])");
 export const utterances = [
@@ -69,7 +69,7 @@ export async function play(page: Page, cue: Utterance) {
   const file = join(
     homedir(),
     ".local/share/knowmeet-takeover/web-meeting-refactor/latency-corpus",
-    cue.name + ".wav",
+    `${cue.name}.wav`,
   );
   const bytes = readFileSync(file);
   if (createHash("sha256").update(bytes).digest("hex") !== cue.digest)
@@ -111,7 +111,7 @@ export async function withRoom(
         ...MULTI_DEVICE_ARGS,
         ...flags,
         ...(process.env["MR_SFU_SPKI"]
-          ? ["--ignore-certificate-errors-spki-list=" + process.env["MR_SFU_SPKI"]]
+          ? [`--ignore-certificate-errors-spki-list=${process.env["MR_SFU_SPKI"]}`]
           : []),
       ],
     });

@@ -1,8 +1,8 @@
 // TJ-ARCH-MOB-001 compliant
-import { Recordings } from "./workspace-recordings";
-import { useWidthClass } from "../../../app/frame/use-width-class";
-import { useEffect, useRef, useState } from "react";
+
 import type { KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useWidthClass } from "../../../app/frame/use-width-class";
 import type {
   HistorySection,
   HistoryWorkspaceModel,
@@ -15,11 +15,13 @@ import {
   sections,
   speechLabel,
 } from "../application/workspace-reading";
+import { DeviceOnlyNotice } from "./device-only-notice";
 import { Action, focusSource, Highlight, Icon, sourceElement } from "./workspace-controls";
 import { OriginalTranscriptConfirmation, WorkspaceSheet } from "./workspace-dialogs";
-import { TranscriptReader } from "./workspace-transcript";
+import { Recordings } from "./workspace-recordings";
 import type { ReaderTarget } from "./workspace-transcript";
-import { DeviceOnlyNotice } from "./device-only-notice";
+import { TranscriptReader } from "./workspace-transcript";
+
 const icons = {
   overview: "info",
   transcript: "cc",
@@ -65,6 +67,7 @@ function Overview({
     },
   ] as const;
   const wordCounts = new Map<string, number>();
+  const seenNames = new Map<string, number>();
   let total = 0;
   for (const t of entry.transcripts)
     for (const l of t.lines) {
@@ -117,10 +120,16 @@ function Overview({
         ) : (
           <ul className="hw-people">
             {entry.people.map((p, i) => {
+              const occurrence = (seenNames.get(p) ?? 0) + 1;
+              seenNames.set(p, occurrence);
               const n = wordCounts.get(p);
               const pct = total && n !== undefined ? Math.round((100 * n) / total) : null;
               return (
-                <li key={p + i} id={sourceElement("person-" + i)} tabIndex={-1}>
+                <li
+                  key={`${p.length}:${p}:${occurrence}`}
+                  id={sourceElement(`person-${i}`)}
+                  tabIndex={-1}
+                >
                   <span className="hw-avatar" aria-hidden="true">
                     {p
                       .trim()
@@ -134,7 +143,7 @@ function Overview({
                   </span>
                   {pct !== null && (
                     <>
-                      <progress max={100} value={pct} aria-label={p + " share of saved words"} />
+                      <progress max={100} value={pct} aria-label={`${p} share of saved words`} />
                       <span>{pct}%</span>
                     </>
                   )}
@@ -162,6 +171,10 @@ export function WorkspaceMeeting(p: Props) {
     [saving, setSaving] = useState(false);
   const [originalConfirm, setOriginalConfirm] = useState(false);
   const renameRef = useRef<HTMLButtonElement>(null);
+  const renameInput = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (editing) renameInput.current?.focus();
+  }, [editing]);
   const target = p.target;
   const [missing, setMissing] = useState(false);
   useEffect(() => {
@@ -171,12 +184,12 @@ export function WorkspaceMeeting(p: Props) {
     }
     const frame = requestAnimationFrame(() => {
       const el = document.getElementById(sourceElement(target.sourceId));
-      const available = Boolean(el && el.getClientRects().length);
+      const available = Boolean(el?.getClientRects().length);
       setMissing(!available);
       if (available) focusSource(target.sourceId);
     });
     return () => cancelAnimationFrame(frame);
-  }, [e, p.section, target]);
+  }, [p.section, target]);
   function sectionKey(ev: KeyboardEvent<HTMLButtonElement>, s: HistorySection) {
     const i = sections.indexOf(s);
     const dest =
@@ -192,7 +205,7 @@ export function WorkspaceMeeting(p: Props) {
     if (dest) {
       ev.preventDefault();
       p.choose(dest);
-      document.getElementById("hw-section-" + dest)?.focus();
+      document.getElementById(`hw-section-${dest}`)?.focus();
     }
   }
   async function rename() {
@@ -231,7 +244,7 @@ export function WorkspaceMeeting(p: Props) {
       <label>
         Local meeting title
         <input
-          autoFocus
+          ref={renameInput}
           value={title}
           onChange={(ev) => setTitle(ev.target.value)}
           placeholder="Use original meeting title"
@@ -274,7 +287,12 @@ export function WorkspaceMeeting(p: Props) {
         </p>
       )}
       <div className="hw-mobile-nav">
-        <Action icon="chevron-right" className="hw-phone-back" aria-label="Back to History" onClick={p.back}>
+        <Action
+          icon="chevron-right"
+          className="hw-phone-back"
+          aria-label="Back to History"
+          onClick={p.back}
+        >
           History
         </Action>
         {phone && renameAction}
@@ -309,7 +327,7 @@ export function WorkspaceMeeting(p: Props) {
           <span>
             <Icon name="clock" />
             {new Date(e.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
-            {e.durationMs !== null && " · " + duration(e.durationMs)}
+            {e.durationMs !== null && ` · ${duration(e.durationMs)}`}
           </span>
           {e.people.length > 0 && (
             <span title={e.people.join(", ")}>
@@ -325,12 +343,12 @@ export function WorkspaceMeeting(p: Props) {
         {sections.map((s) => (
           <button
             key={s}
-            id={"hw-section-" + s}
+            id={`hw-section-${s}`}
             role="tab"
             type="button"
             aria-selected={s === p.section}
             tabIndex={s === p.section ? 0 : -1}
-            aria-controls={"hw-panel-" + s}
+            aria-controls={`hw-panel-${s}`}
             onClick={() => p.choose(s)}
             onKeyDown={(ev) => sectionKey(ev, s)}
           >
@@ -345,8 +363,8 @@ export function WorkspaceMeeting(p: Props) {
           key={s}
           role="tabpanel"
           hidden={p.section !== s}
-          id={"hw-panel-" + s}
-          aria-labelledby={"hw-section-" + s}
+          id={`hw-panel-${s}`}
+          aria-labelledby={`hw-section-${s}`}
         >
           {s === "overview" && (
             <Overview

@@ -3,9 +3,9 @@ import { PGlite } from "@electric-sql/pglite";
 import initdbWasmUrl from "@electric-sql/pglite/initdb.wasm?url";
 import pgliteDataUrl from "@electric-sql/pglite/pglite.data?url";
 import pgliteWasmUrl from "@electric-sql/pglite/pglite.wasm?url";
-import { runStorageWorker } from "./storage-worker-startup";
 import { worker } from "@electric-sql/pglite/worker";
 import { HISTORY_DATA_DIR } from "./history-constants";
+import { runStorageWorker } from "./storage-worker-startup";
 
 /**
  * The shared history worker (wc09 task 9.2). Every tab starts one of these through
@@ -33,18 +33,20 @@ async function fetchBlob(url: string): Promise<Blob> {
   return (await fetchOk(url)).blob();
 }
 
-void runStorageWorker(() => worker({
-  init: async () => {
-    const [pgliteWasmModule, initdbWasmModule, fsBundle] = await Promise.all([
-      compileWasm(pgliteWasmUrl),
-      compileWasm(initdbWasmUrl),
-      fetchBlob(pgliteDataUrl),
-    ]);
-    return PGlite.create({
-      dataDir: HISTORY_DATA_DIR,
-      pgliteWasmModule,
-      initdbWasmModule,
-      fsBundle,
-    });
-  },
-}));
+void runStorageWorker(() =>
+  worker({
+    init: async () => {
+      const [pgliteWasmModule, initdbWasmModule, fsBundle] = await Promise.all([
+        compileWasm(pgliteWasmUrl),
+        compileWasm(initdbWasmUrl),
+        fetchBlob(pgliteDataUrl),
+      ]);
+      return PGlite.create({
+        dataDir: HISTORY_DATA_DIR,
+        pgliteWasmModule,
+        initdbWasmModule,
+        fsBundle,
+      });
+    },
+  }),
+);

@@ -10,13 +10,18 @@ export async function runStorageWorker(start: () => Promise<void>): Promise<void
   function fail(reason: unknown) {
     if (reported) return;
     reported = true;
-    const error = reason instanceof Error || reason instanceof DOMException
-      ? reason : new Error("Local storage could not start");
+    const error =
+      reason instanceof Error || reason instanceof DOMException
+        ? reason
+        : new Error("Local storage could not start");
     self.postMessage({ type: failureType, name: error.name, message: error.message });
     self.close();
   }
   function quotaFailure(event: Event, reason: unknown) {
-    if ((reason instanceof DOMException || reason instanceof Error) && reason.name === "QuotaExceededError") {
+    if (
+      (reason instanceof DOMException || reason instanceof Error) &&
+      reason.name === "QuotaExceededError"
+    ) {
       event.preventDefault();
       fail(reason);
     }
@@ -37,10 +42,17 @@ export async function runStorageWorker(start: () => Promise<void>): Promise<void
 
 /** PGliteWorker.create initializes its tab channels before its elected leader
  * opens IndexedDB. waitReady resolves when that leader acknowledges the tab. */
-export async function awaitStorageLeader(worker: Worker, client: PGliteWorker, deadline?: Promise<never>) {
+export async function awaitStorageLeader(
+  worker: Worker,
+  client: PGliteWorker,
+  deadline?: Promise<never>,
+) {
   let rejectStartup!: (error: Error) => void;
-  const failure = new Promise<never>((_, reject) => { rejectStartup = reject; });
-  const onError = (event: ErrorEvent) => rejectStartup(new Error(event.message || "Local storage worker failed to start"));
+  const failure = new Promise<never>((_, reject) => {
+    rejectStartup = reject;
+  });
+  const onError = (event: ErrorEvent) =>
+    rejectStartup(new Error(event.message || "Local storage worker failed to start"));
   const onMessage = (event: MessageEvent<{ type?: string; name?: string; message?: string }>) => {
     if (event.data?.type !== failureType) return;
     const error = new Error(event.data.message);
@@ -50,7 +62,9 @@ export async function awaitStorageLeader(worker: Worker, client: PGliteWorker, d
   worker.addEventListener("error", onError);
   worker.addEventListener("message", onMessage);
   try {
-    await Promise.race(deadline ? [client.waitReady, failure, deadline] : [client.waitReady, failure]);
+    await Promise.race(
+      deadline ? [client.waitReady, failure, deadline] : [client.waitReady, failure],
+    );
   } catch (error) {
     // PGlite owns both tab channels and its close lock. A worker termination
     // alone leaves the tab client waiting for a leader that already exited.

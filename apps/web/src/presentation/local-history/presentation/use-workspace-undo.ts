@@ -15,7 +15,7 @@ export function useWorkspaceUndo({ model, storageKey, setNotice, go, open }: Opt
   const pending = model.pendingUndo;
   const undoTarget = useRef<GroupKey | null>(null);
   const undoRoute = useRef("");
-  const receiptKey = storageKey + ":undo";
+  const receiptKey = `${storageKey}:undo`;
   useEffect(() => {
     if (model.status !== "ready") return;
     try {

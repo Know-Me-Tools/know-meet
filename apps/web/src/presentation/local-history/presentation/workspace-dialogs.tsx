@@ -6,8 +6,8 @@ import {
   AlertDialogTitle,
 } from "@know-meet/ui/components/alert-dialog";
 import { Dialog, DialogBody, DialogContent, DialogTitle } from "@know-meet/ui/components/dialog";
-import { useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
+import { useRef, useState } from "react";
 import type { GroupKey, HistoryWorkspaceModel } from "../application/workspace-model";
 import { bytes } from "../application/workspace-reading";
 import { DeviceOnlyNotice } from "./device-only-notice";
@@ -31,7 +31,7 @@ export function WorkspaceSheet({
         if (!next) onClose();
       }}
     >
-      <DialogContent className={"hw-dialog " + (side ? "hw-drawer" : "hw-sheet")}>
+      <DialogContent className={`hw-dialog ${side ? "hw-drawer" : "hw-sheet"}`}>
         <DialogTitle>{title}</DialogTitle>
         <DialogBody>{children}</DialogBody>
       </DialogContent>
@@ -41,7 +41,8 @@ export function WorkspaceSheet({
 function cycleConfirmation(event: KeyboardEvent<HTMLDivElement>) {
   if (event.key !== "Tab") return;
   const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled");
-  const first = buttons[0], last = buttons[buttons.length - 1];
+  const first = buttons[0],
+    last = buttons[buttons.length - 1];
   if (!first || !last) return;
   if (event.shiftKey && event.target === first) {
     event.preventDefault();
@@ -66,7 +67,9 @@ export function DeleteConfirmation({
   onDone(): void;
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
-  const [opener] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  const [opener] = useState(() =>
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  );
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const all = target === "all";
@@ -92,7 +95,12 @@ export function DeleteConfirmation({
         if (!next && !busy) onClose();
       }}
     >
-      <AlertDialogContent className="hw-dialog hw-sheet" initialFocus={cancel} finalFocus={opener ? () => opener : true} onKeyDown={cycleConfirmation}>
+      <AlertDialogContent
+        className="hw-dialog hw-sheet"
+        initialFocus={cancel}
+        finalFocus={opener ? () => opener : true}
+        onKeyDown={cycleConfirmation}
+      >
         <AlertDialogTitle>
           {all
             ? "Delete all history?"
@@ -246,7 +254,9 @@ export function OriginalTranscriptConfirmation({
   onDone(): void;
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
-  const [opener] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  const [opener] = useState(() =>
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function remove() {
@@ -270,7 +280,12 @@ export function OriginalTranscriptConfirmation({
         if (!open && !busy) onCancel();
       }}
     >
-      <AlertDialogContent className="hw-dialog hw-sheet" initialFocus={cancel} finalFocus={opener ? () => opener : true} onKeyDown={cycleConfirmation}>
+      <AlertDialogContent
+        className="hw-dialog hw-sheet"
+        initialFocus={cancel}
+        finalFocus={opener ? () => opener : true}
+        onKeyDown={cycleConfirmation}
+      >
         <AlertDialogTitle>Delete original transcript?</AlertDialogTitle>
         <AlertDialogDescription>
           “{title}” is still managed by the older local store. Deleting the original takes effect

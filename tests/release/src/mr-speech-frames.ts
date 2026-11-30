@@ -97,7 +97,7 @@ export async function startFrames(page: Page) {
     });
   } catch (error) {
     await cdp.detach();
-    throw blocked("Chromium compositor frames unavailable: " + String(error));
+    throw blocked(`Chromium compositor frames unavailable: ${String(error)}`);
   }
   return async () => {
     // Close the evidence window so late frames cannot start acknowledgments during teardown.
@@ -275,14 +275,14 @@ export async function paintedWord(
     attempts.push({ ...candidate, observed: ocr });
     if (words(ocr)[0] !== expected) {
       if (attempts.length <= 2) {
-        await info.attach("uncredited-frame-" + key + "-" + attempts.length + ".png", {
+        await info.attach(`uncredited-frame-${key}-${attempts.length}.png`, {
           body: image,
           contentType: "image/png",
         });
       }
       continue;
     }
-    await info.attach("first-word-" + key + ".png", { body: image, contentType: "image/png" });
+    await info.attach(`first-word-${key}.png`, { body: image, contentType: "image/png" });
     return {
       ...candidate,
       ocr,

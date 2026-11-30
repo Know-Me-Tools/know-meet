@@ -1,9 +1,10 @@
 // TJ-ARCH-MOB-001 compliant
-import { useRef, useState } from "react";
+
 import type { KeyboardEvent } from "react";
+import { useRef, useState } from "react";
 import type { GroupKey, HistorySection, WorkspaceEntry } from "../application/workspace-model";
 import { dayBucket, duration, speechLabel } from "../application/workspace-reading";
-import { Action, Icon } from "./workspace-controls";
+import { Action } from "./workspace-controls";
 
 const buckets = ["Today", "Yesterday", "Past 7 days", "Earlier"] as const;
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
@@ -28,7 +29,7 @@ function sourceCells(entry: WorkspaceEntry): Cell[] {
 }
 
 function controlId(key: GroupKey, cell: Cell) {
-  return cell === "entry" ? "hw-row-" + key : "hw-row-" + key + "-" + cell;
+  return cell === "entry" ? `hw-row-${key}` : `hw-row-${key}-${cell}`;
 }
 
 function initials(name: string) {
@@ -41,12 +42,21 @@ function initials(name: string) {
     .join("");
 }
 
-export function WorkspaceEntryList({ entries, active, allowDelete, open, openRecording, remove }: Props) {
+export function WorkspaceEntryList({
+  entries,
+  active,
+  allowDelete,
+  open,
+  openRecording,
+  remove,
+}: Props) {
   const [cursor, setCursor] = useState<Cursor | null>(null);
   const [swiped, setSwiped] = useState<GroupKey | null>(null);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const currentEntry = entries.find((entry) => entry.key === cursor?.key);
-  const useCursor = currentEntry && cursor &&
+  const useCursor =
+    currentEntry &&
+    cursor &&
     (sourceCells(currentEntry).includes(cursor.cell) ||
       (cursor.cell === "delete" && allowDelete && currentEntry.key === swiped));
   const selected = useCursor
@@ -119,17 +129,18 @@ export function WorkspaceEntryList({ entries, active, allowDelete, open, openRec
 
   if (!entries.length) return null;
   return (
-    <div role="grid" aria-label="Meetings and standalone transcripts">
+    // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: The WAI-ARIA grid pattern permits table[role=grid] with roving focus on cell buttons.
+    <table className="hw-entry-grid" role="grid" aria-label="Meetings and standalone transcripts">
       {buckets.map((day) => {
         const group = grouped.get(day);
         if (!group?.length) return null;
         return (
-          <div key={day} role="rowgroup" aria-label={day}>
-            <div role="row">
-              <div role="gridcell">
+          <tbody key={day} aria-label={day}>
+            <tr className="hw-day-row">
+              <td>
                 <h2 className="hw-day">{day}</h2>
-              </div>
-            </div>
+              </td>
+            </tr>
             {group.map((entry) => {
               const isStandalone = entry.key.startsWith("transcript:");
               const isActive = active === entry.key;
@@ -140,21 +151,22 @@ export function WorkspaceEntryList({ entries, active, allowDelete, open, openRec
                 entry.clips.length ? `${entry.clips.length} recordings` : "",
               ].filter(Boolean);
               return (
-                <div
+                <tr
                   className="hw-row-wrap"
                   key={entry.key}
-                  role="row"
                   aria-selected={isActive}
                   data-testid="km-history-entry"
                   data-history-id={entry.key.slice(entry.key.indexOf(":") + 1)}
                 >
-                  <div role="gridcell">
+                  <td>
                     <button
                       {...cellProps(entry, "entry")}
                       type="button"
                       className="hw-row"
                       aria-current={isActive ? "page" : undefined}
-                      aria-label={[entry.title, new Date(entry.at).toLocaleString(), ...flags].join(", ")}
+                      aria-label={[entry.title, new Date(entry.at).toLocaleString(), ...flags].join(
+                        ", ",
+                      )}
                       data-testid="km-history-entry-open"
                       onTouchStart={(event) => {
                         const touch = event.touches[0];
@@ -163,8 +175,13 @@ export function WorkspaceEntryList({ entries, active, allowDelete, open, openRec
                       onTouchEnd={(event) => {
                         const touch = event.changedTouches[0];
                         const origin = touchStart.current;
-                        if (allowDelete && touch && origin &&
-                          origin.x - touch.clientX > 50 && Math.abs(origin.y - touch.clientY) < 35) {
+                        if (
+                          allowDelete &&
+                          touch &&
+                          origin &&
+                          origin.x - touch.clientX > 50 &&
+                          Math.abs(origin.y - touch.clientY) < 35
+                        ) {
                           setSwiped(entry.key);
                         }
                         touchStart.current = null;
@@ -176,8 +193,14 @@ export function WorkspaceEntryList({ entries, active, allowDelete, open, openRec
                     >
                       <span className="hw-row-title">
                         <strong>{entry.title}</strong>
-                        <time data-testid="km-history-entry-date" dateTime={new Date(entry.at).toISOString()}>
-                          {(day === "Today" || day === "Yesterday" ? timeFormat : dateFormat).format(entry.at)}
+                        <time
+                          data-testid="km-history-entry-date"
+                          dateTime={new Date(entry.at).toISOString()}
+                        >
+                          {(day === "Today" || day === "Yesterday"
+                            ? timeFormat
+                            : dateFormat
+                          ).format(entry.at)}
                         </time>
                       </span>
                       <span className="hw-row-meta">
@@ -190,55 +213,78 @@ export function WorkspaceEntryList({ entries, active, allowDelete, open, openRec
                         </span>
                         {entry.durationMs !== null && duration(entry.durationMs)}
                         {isStandalone && "Standalone transcript"}
-                        {speechLabel(entry) === "Incomplete" && <small>Incomplete transcript</small>}
-                        {entry.speechState === "cleared" && !entry.transcripts.length && <small>Cleared</small>}
+                        {speechLabel(entry) === "Incomplete" && (
+                          <small>Incomplete transcript</small>
+                        )}
+                        {entry.speechState === "cleared" && !entry.transcripts.length && (
+                          <small>Cleared</small>
+                        )}
                       </span>
                     </button>
-                  </div>
+                  </td>
                   {cells.includes("transcript") && (
-                    <div role="gridcell" className="hw-row-source">
-                      <Action {...cellProps(entry, "transcript")} icon="cc" size="sm" variant="action"
+                    <td className="hw-row-source">
+                      <Action
+                        {...cellProps(entry, "transcript")}
+                        icon="cc"
+                        size="sm"
+                        variant="action"
                         data-testid="km-history-open-transcript"
                         aria-label={`Open transcript for ${entry.title}`}
-                        onClick={() => open(entry.key, "transcript")}>
+                        onClick={() => open(entry.key, "transcript")}
+                      >
                         Transcript
                       </Action>
-                    </div>
+                    </td>
                   )}
                   {cells.includes("chat") && (
-                    <div role="gridcell" className="hw-row-source">
-                      <Action {...cellProps(entry, "chat")} icon="chat" size="sm" variant="action"
+                    <td className="hw-row-source">
+                      <Action
+                        {...cellProps(entry, "chat")}
+                        icon="chat"
+                        size="sm"
+                        variant="action"
                         data-testid="km-history-open-chat"
                         aria-label={`Open chat for ${entry.title}`}
-                        onClick={() => open(entry.key, "chat")}>
+                        onClick={() => open(entry.key, "chat")}
+                      >
                         Chat
                       </Action>
-                    </div>
+                    </td>
                   )}
                   {cells.includes("recording") && (
-                    <div role="gridcell" className="hw-row-source">
-                      <Action {...cellProps(entry, "recording")} icon="film" size="sm" variant="action"
+                    <td className="hw-row-source">
+                      <Action
+                        {...cellProps(entry, "recording")}
+                        icon="film"
+                        size="sm"
+                        variant="action"
                         data-testid="km-history-open-recording"
                         aria-label={`Open recording for ${entry.title}`}
-                        onClick={() => recording(entry)}>
+                        onClick={() => recording(entry)}
+                      >
                         Recording
                       </Action>
-                    </div>
+                    </td>
                   )}
                   {allowDelete && swiped === entry.key && (
-                    <div role="gridcell" className="hw-row-source">
-                      <button {...cellProps(entry, "delete")} type="button"
-                        className="hw-swipe-delete" onClick={() => remove(entry.key)}>
+                    <td className="hw-row-source">
+                      <button
+                        {...cellProps(entry, "delete")}
+                        type="button"
+                        className="hw-swipe-delete"
+                        onClick={() => remove(entry.key)}
+                      >
                         Delete
                       </button>
-                    </div>
+                    </td>
                   )}
-                </div>
+                </tr>
               );
             })}
-          </div>
+          </tbody>
         );
       })}
-    </div>
+    </table>
   );
 }

@@ -3,9 +3,13 @@ import { chooseTheme, reader } from "./history-ui-reader.ts";
 
 async function settled(page: Page) {
   await page.evaluate(async () => {
-    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    await new Promise<void>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done())),
+    );
     await Promise.allSettled(
-      document.getAnimations().filter((animation) => animation instanceof CSSTransition)
+      document
+        .getAnimations()
+        .filter((animation) => animation instanceof CSSTransition)
         .map((transition) => transition.finished),
     );
   });
@@ -18,7 +22,9 @@ export async function tabletDrawer(page: Page, info: TestInfo) {
   const drawer = page.getByTestId("km-history-meetings-drawer");
   const rail = page.locator('.km-nav[data-nav-class="rail"]');
   const hit = reader(page).locator("mark[data-current]");
-  const expectedSource = await hit.locator("xpath=ancestor::*[@data-history-segment]").getAttribute("data-history-segment");
+  const expectedSource = await hit
+    .locator("xpath=ancestor::*[@data-history-segment]")
+    .getAttribute("data-history-segment");
   expect(expectedSource).toBeTruthy();
   const expectedText = await hit.textContent();
   const sourceUrl = page.url();
@@ -38,7 +44,9 @@ export async function tabletDrawer(page: Page, info: TestInfo) {
       expect(bounds.y).toBeGreaterThanOrEqual(nav.y - 1);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(768);
       expect(bounds.y + bounds.height).toBeLessThanOrEqual(900);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        768,
+      );
       const scroll = drawer.locator(".hw-list-scroll");
       const rows = scroll.getByTestId("km-history-entry-open");
       expect(await rows.count()).toBeGreaterThan(1);
@@ -51,29 +59,48 @@ export async function tabletDrawer(page: Page, info: TestInfo) {
         if (!box) throw new Error("BLOCKED: drawer row bounds are required");
         expect(box.y).toBeGreaterThanOrEqual(bounds.y);
         expect(box.y + box.height).toBeLessThanOrEqual(bounds.y + bounds.height + 1);
-        return { box, scroll: await scroll.evaluate((element) => ({
-          top: element.scrollTop, client: element.clientHeight, height: element.scrollHeight,
-        })) };
+        return {
+          box,
+          scroll: await scroll.evaluate((element) => ({
+            top: element.scrollTop,
+            client: element.clientHeight,
+            height: element.scrollHeight,
+          })),
+        };
       };
       const first = await reach("first");
       const last = await reach("last");
-      if (last.scroll.height > last.scroll.client) expect(last.scroll.top).toBeGreaterThan(first.scroll.top);
-      await info.attach("medium-list-" + theme + "-" + close, {
-        body: await page.screenshot(), contentType: "image/png",
+      if (last.scroll.height > last.scroll.client)
+        expect(last.scroll.top).toBeGreaterThan(first.scroll.top);
+      await info.attach(`medium-list-${theme}-${close}`, {
+        body: await page.screenshot(),
+        contentType: "image/png",
       });
       if (close === "Escape") await page.keyboard.press("Escape");
-      else await page.getByTestId("km-history-meetings-scrim").click({ position: { x: 740, y: 640 } });
+      else
+        await page.getByTestId("km-history-meetings-scrim").click({ position: { x: 740, y: 640 } });
       await expect(drawer).toBeHidden();
       await expect(opener).toBeFocused();
       await expect(page).toHaveURL(sourceUrl);
       await expect(hit).toHaveText(expectedText ?? "");
       await expect(hit.locator("xpath=ancestor::*[@data-history-segment]")).toHaveAttribute(
-        "data-history-segment", expectedSource ?? "",
+        "data-history-segment",
+        expectedSource ?? "",
       );
-      observations.push({ close, bounds, nav, first, last, sourceUrl, expectedSource, expectedText });
+      observations.push({
+        close,
+        bounds,
+        nav,
+        first,
+        last,
+        sourceUrl,
+        expectedSource,
+        expectedText,
+      });
     }
-    await info.attach("medium-list-geometry-" + theme, {
-      body: JSON.stringify(observations), contentType: "application/json",
+    await info.attach(`medium-list-geometry-${theme}`, {
+      body: JSON.stringify(observations),
+      contentType: "application/json",
     });
   }
 }

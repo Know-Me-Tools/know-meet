@@ -41,7 +41,8 @@ export function WorkspaceTabs({
           const buttons = Array.from(
             ev.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
           );
-          const i = buttons.findIndex((b) => b === ev.target);
+          if (!(ev.target instanceof HTMLButtonElement)) return;
+          const i = buttons.indexOf(ev.target);
           if (i < 0) return;
           ev.preventDefault();
           const next =
@@ -80,7 +81,7 @@ export function WorkspaceTabs({
                 <button
                   type="button"
                   role="tab"
-                  id={"hw-tab-" + t.key}
+                  id={`hw-tab-${t.key}`}
                   aria-controls="hw-open-view"
                   aria-selected={active === t.key}
                   tabIndex={
@@ -93,7 +94,7 @@ export function WorkspaceTabs({
                 </button>
                 <button
                   type="button"
-                  aria-label={"Close " + e.title}
+                  aria-label={`Close ${e.title}`}
                   onClick={() => closeTab(t.key)}
                 >
                   <Icon name="x" />

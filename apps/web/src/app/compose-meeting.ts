@@ -1,6 +1,7 @@
 // TJ-ARCH-MOB-001 compliant
-import type { MeetingCaptureClock } from "@know-meet/domain";
+
 import { createMeetingUseCases } from "@know-meet/application";
+import type { MeetingCaptureClock } from "@know-meet/domain";
 import { createHttpTokenIssuer } from "../infrastructure/meeting/http-token-issuer";
 import { createLazyRealtimeRoom } from "../infrastructure/meeting/lazy-realtime-room";
 import { loadLiveKitRoom } from "../infrastructure/meeting/load-livekit-room";

@@ -35,13 +35,15 @@ export async function workspaceRows(db: HistoryDatabase, owner: string) {
   const meetings = snapshot.meetings.flatMap((row) => {
     const summary = toMeetingSummary(row);
     if (!summary) return [];
-    return [{
-      ...summary,
-      title: row.override_title ?? summary.title,
-      guest: row.guest,
-      hadTranscript: row.had_transcript,
-      transcriptObservation: row.transcript_observation,
-    }];
+    return [
+      {
+        ...summary,
+        title: row.override_title ?? summary.title,
+        guest: row.guest,
+        hadTranscript: row.had_transcript,
+        transcriptObservation: row.transcript_observation,
+      },
+    ];
   });
   const chat = new Map<string, HistoryChatMessage[]>();
   for (const row of snapshot.messages) {

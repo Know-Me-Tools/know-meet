@@ -102,7 +102,9 @@ export function searchEntries(entries: readonly WorkspaceEntry[], query: string,
         });
     }
     add("Title", "overview", entry.title, "title", "");
-    entry.people.forEach((name, i) => add("People", "overview", name, "person-" + i, ""));
+    entry.people.forEach((name, i) => {
+      add("People", "overview", name, `person-${i}`, "");
+    });
     if (entry.summary)
       add("Summary", "overview", entry.summary.text, "summary", entry.summary.author);
     for (const t of entry.transcripts)
@@ -165,16 +167,16 @@ export function exportTranscript(
       .sort((a, b) => a.start - b.start)
       .map((l, i) => `${i + 1}\n${srtTime(l.start)} --> ${srtTime(l.end)}\n${l.text}`)
       .join("\n\n");
-  const escape = (s: string) =>
-    format === "md" ? s.replace(/[\\`*_{}\[\]()#+.!<>|~-]/g, "\\$&") : s;
+  const escapeMarkdown = (s: string) =>
+    format === "md" ? s.replace(/[\\`*_{}[\]()#+.!<>|~-]/g, "\\$&") : s;
   return [
-    format === "md" ? "# " + escape(e.title) : e.title,
+    format === "md" ? `# ${escapeMarkdown(e.title)}` : e.title,
     "",
     ...t.lines.map((l) =>
       [
         l.startMs === null ? "" : timestamp(l.startMs),
-        l.speaker ? escape(l.speaker) + ":" : "",
-        escape(l.text),
+        l.speaker ? `${escapeMarkdown(l.speaker)}:` : "",
+        escapeMarkdown(l.text),
       ]
         .filter(Boolean)
         .join(" "),

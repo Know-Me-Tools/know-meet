@@ -1,15 +1,15 @@
 import { writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { fixtureId, historySql, ledger, quote, seedHistory } from "./src/history-catalog-fixture";
-import { controlCollector } from "./src/history-egress-control";
 import { observeHistory } from "./src/history-egress";
+import { controlCollector } from "./src/history-egress-control";
 
 const original = "Partner onboarding review";
 const override = "Local orchard minutes";
-const route = (id: string, section = "overview") => "/history#meeting:" + id + "/" + section;
-const recordingPath = "/recordings#recording:" + ledger.clip;
+const route = (id: string, section = "overview") => `/history#meeting:${id}/${section}`;
+const recordingPath = `/recordings#recording:${ledger.clip}`;
 const section = (page: Page, name: string | RegExp) =>
   page
     .getByRole("tablist", { name: "Meeting sections" })
@@ -80,7 +80,9 @@ test("H-11 History operations stay on device @history-workspace", async ({
     await reader.getByPlaceholder("Words, people, titles").fill(search);
     await reader.getByPlaceholder("Words, people, titles").press("Enter");
     await expect(
-      reader.getByRole("region", { name: "Search results" }).getByRole("heading", { name: original }),
+      reader
+        .getByRole("region", { name: "Search results" })
+        .getByRole("heading", { name: original }),
     ).toBeVisible();
     await reader.getByRole("button", { name: "Clear search", exact: true }).click();
     await expect(reader.getByRole("heading", { name: original })).toBeVisible();
@@ -124,8 +126,8 @@ test("H-11 reject canaries on each outbound channel @history-control", async ({ 
   try {
     await page.goto(collector.url);
     const workerHandle = await page.evaluateHandle(async (marker) => {
-      history.replaceState(null, "", "/referrer/" + marker);
-      await fetch("/url?q=" + marker, {
+      history.replaceState(null, "", `/referrer/${marker}`);
+      await fetch(`/url?q=${marker}`, {
         headers: { "x-history-fixture": marker },
         referrerPolicy: "unsafe-url",
       });
@@ -148,27 +150,40 @@ test("H-11 reject canaries on each outbound channel @history-control", async ({ 
       }
     };
     const scriptUrl = await workerHandle.evaluate(({ blob }) => blob);
-    await expect.poll(async () => {
-      targetId = await observer.armedWorker(scriptUrl);
-      return targetId;
-    }).toBeTruthy();
+    await expect
+      .poll(async () => {
+        targetId = await observer.armedWorker(scriptUrl);
+        return targetId;
+      })
+      .toBeTruthy();
     if (!targetId) throw Error("The control worker has no acknowledged observer session");
-    await workerHandle.evaluate(({ worker }, marker) => new Promise<void>((resolve, reject) => {
-      worker.onmessage = event => event.data === true ? resolve() : reject(Error("Worker POST failed"));
-      worker.onerror = reject;
-      worker.postMessage({ url: location.origin + "/worker", marker });
-    }), marker);
-    await page.evaluate(marker => new Promise<void>((ok, no) => {
-      const ws = new WebSocket(location.origin.replace("http:", "ws:") + "/socket");
-      ws.onopen = () => ws.send(marker);
-      ws.onerror = no;
-      ws.onmessage = () => {
-        ws.close();
-        ok();
-      };
-    }), marker);
+    await workerHandle.evaluate(
+      ({ worker }, marker) =>
+        new Promise<void>((resolve, reject) => {
+          worker.onmessage = (event) =>
+            event.data === true ? resolve() : reject(Error("Worker POST failed"));
+          worker.onerror = reject;
+          worker.postMessage({ url: `${location.origin}/worker`, marker });
+        }),
+      marker,
+    );
+    await page.evaluate(
+      (marker) =>
+        new Promise<void>((ok, no) => {
+          const ws = new WebSocket(`${location.origin.replace("http:", "ws:")}/socket`);
+          ws.onopen = () => ws.send(marker);
+          ws.onerror = no;
+          ws.onmessage = () => {
+            ws.close();
+            ok();
+          };
+        }),
+      marker,
+    );
     const armedId = targetId;
-    await expect.poll(() => observer.completedWorkerPost(armedId, collector.url + "/worker", marker)).toBe(true);
+    await expect
+      .poll(() => observer.completedWorkerPost(armedId, `${collector.url}/worker`, marker))
+      .toBe(true);
     await expect
       .poll(() => [...collector.received].sort())
       .toEqual(["/beacon", "/post", "/worker", "header", "referrer", "socket", "url"].sort());
@@ -181,9 +196,14 @@ test("H-11 reject canaries on each outbound channel @history-control", async ({ 
       });
       expect(report.workerCount).toBeGreaterThan(0);
       if (targetId) {
-        expect(report.targets).toContainEqual(expect.objectContaining({
-          id: targetId, type: "worker", pausedAtAttach: true, detached: true,
-        }));
+        expect(report.targets).toContainEqual(
+          expect.objectContaining({
+            id: targetId,
+            type: "worker",
+            pausedAtAttach: true,
+            detached: true,
+          }),
+        );
       }
       expect(report.matches.map((m) => m.channel)).toEqual(
         expect.arrayContaining([
@@ -261,13 +281,13 @@ test("H-15 describe saved sources and rename a meeting locally @history-workspac
   await page.getByRole("button", { name: "Clear search", exact: true }).click();
   await expect(heading(override)).toBeVisible();
   const file = await exportText(page);
-  expect(file.name).toBe(override + ".txt");
+  expect(file.name).toBe(`${override}.txt`);
   expect(file.text).toContain(override);
   expect(file.text).toContain(ledger.words[0].text);
   const fresh = "Refreshed meeting title";
   await historySql(
     page,
-    "UPDATE meeting_session SET title=" + quote(fresh) + " WHERE id=" + quote(ledger.one),
+    `UPDATE meeting_session SET title=${quote(fresh)} WHERE id=${quote(ledger.one)}`,
   );
   await page.reload();
   await expect(heading(override)).toBeVisible();
@@ -307,7 +327,7 @@ test("H-15 empty sources and isolated profile reject fabricated facts @history-c
     await expect(missing.getByRole("link")).toHaveCount(0);
     await historySql(
       reader,
-      "UPDATE meeting_session SET left_at=NULL, guest=false WHERE id=" + quote(ledger.two),
+      `UPDATE meeting_session SET left_at=NULL, guest=false WHERE id=${quote(ledger.two)}`,
     );
     await reader.getByTestId("km-history-entry-open").filter({ hasText: "Meeting Two" }).click();
     await section(reader, "Details").click();

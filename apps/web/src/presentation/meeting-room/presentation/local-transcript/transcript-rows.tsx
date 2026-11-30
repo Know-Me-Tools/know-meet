@@ -66,12 +66,14 @@ export const TranscriptRow = memo(function TranscriptRow({
   readonly provisional: boolean;
   readonly matches?: readonly TranscriptOccurrence[] | undefined;
   readonly activeStart?: number | undefined;
-  readonly saveSelection?: {
-    readonly open: boolean;
-    readonly included: boolean;
-    readonly toggle: () => void;
-    readonly change: () => void;
-  } | undefined;
+  readonly saveSelection?:
+    | {
+        readonly open: boolean;
+        readonly included: boolean;
+        readonly toggle: () => void;
+        readonly change: () => void;
+      }
+    | undefined;
 }) {
   const text = matches?.length ? highlighted(line.text, matches, activeStart) : line.text;
   return (
@@ -92,13 +94,19 @@ export const TranscriptRow = memo(function TranscriptRow({
           >
             {text}
           </button>
-        ) : text}
+        ) : (
+          text
+        )}
       </p>
       {saveSelection?.open ? (
         <section className="km-transcript-save-choice" aria-label="Settled transcript result">
-          <span>{saveSelection.included ? "Included in next save" : "Excluded from next save"}</span>
+          <span>
+            {saveSelection.included ? "Included in next save" : "Excluded from next save"}
+          </span>
           <Button size="sm" variant="secondary" onClick={saveSelection.change}>
-            {saveSelection.included ? "Exclude this line from the next save" : "Include this line in the next save"}
+            {saveSelection.included
+              ? "Exclude this line from the next save"
+              : "Include this line in the next save"}
           </Button>
         </section>
       ) : null}

@@ -17,6 +17,7 @@ export {
   type RecordingStateSource,
   recordMeetingHistory,
 } from "./history/record-meeting-history.ts";
+export type { HistoryTranscriptCatalog } from "./history/transcripts.ts";
 export {
   type ChatSendError,
   type ConferencingUseCases,
@@ -75,4 +76,3 @@ export {
   type ThemeState,
   type ThemeStore,
 } from "./theme/theme-store.ts";
-export type { HistoryTranscriptCatalog } from "./history/transcripts.ts";

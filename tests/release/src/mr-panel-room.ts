@@ -63,7 +63,7 @@ export async function withPanelRoom(
             const v = await observeVideo(remoteTiles(p.page).first());
             return v.liveVideoTrack && v.videoWidth > 0;
           },
-          { message: p.name + " receives decoded camera video" },
+          { message: `${p.name} receives decoded camera video` },
         )
         .toBe(true);
     }
@@ -99,7 +99,7 @@ export async function bounds(page: Page) {
     };
     const required = (selector: string) => {
       const el = document.querySelector(selector);
-      if (!el) throw new Error("Missing room surface " + selector);
+      if (!el) throw new Error(`Missing room surface ${selector}`);
       return rect(el);
     };
     const room = document.querySelector(".meeting-room");
@@ -214,9 +214,9 @@ export async function observeCells(
         reason,
       });
     }
-    await attachJson(info, job.name + "-outcome.json", results.at(-1));
+    await attachJson(info, `${job.name}-outcome.json`, results.at(-1));
   }
   const failure =
     results.find((r) => r.status === "FAIL") ?? results.find((r) => r.status === "BLOCKED");
-  if (failure) throw new Error(failure.cell + ": " + failure.reason);
+  if (failure) throw new Error(`${failure.cell}: ${failure.reason}`);
 }

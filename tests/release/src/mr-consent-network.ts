@@ -13,8 +13,8 @@ import { AUDIENCE_EVERYONE } from "./wc-test-ids.ts";
 
 /** An isolated loopback server lets the actual browser send a benign websocket frame without altering SFU signalling. */
 export async function calibrateTransport(host: Participant) {
-  const http = "mr-http-" + randomUUID(),
-    ws = "mr-socket-" + randomUUID();
+  const http = `mr-http-${randomUUID()}`,
+    ws = `mr-socket-${randomUUID()}`;
   const server = createServer((req, res) => {
     res.setHeader("Content-Type", "text/html");
     res.end(req.url === "/probe" ? "<title>Run-owned network calibration</title>" : "");
@@ -26,7 +26,7 @@ export async function calibrateTransport(host: Participant) {
       return;
     }
     const accept = createHash("sha1")
-      .update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+      .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
       .digest("base64");
     socket.write(
       "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
@@ -42,11 +42,11 @@ export async function calibrateTransport(host: Participant) {
   });
   try {
     const port = (server.address() as AddressInfo).port;
-    await host.page.goto("http://127.0.0.1:" + port + "/probe");
+    await host.page.goto(`http://127.0.0.1:${port}/probe`);
     await host.page.evaluate(
       async ({ http, ws }) => {
-        await fetch("/marker?receipt=" + http);
-        const sock = new WebSocket("ws://" + location.host + "/socket");
+        await fetch(`/marker?receipt=${http}`);
+        const sock = new WebSocket(`ws://${location.host}/socket`);
         await new Promise<void>((resolve, reject) => {
           sock.onopen = () => sock.send(ws);
           sock.onclose = () => resolve();
@@ -70,7 +70,7 @@ export async function assertRetentionChannels(
   peer: Participant,
   needles: string[],
 ) {
-  const rtc = "mr-rtc-" + randomUUID();
+  const rtc = `mr-rtc-${randomUUID()}`;
   await sendChat(host.page, rtc, AUDIENCE_EVERYONE);
   await expect.poll(() => wireHas(peer.page, rtc)).toBe(true);
   const media = await seen(host.page);

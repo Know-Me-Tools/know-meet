@@ -140,6 +140,15 @@ export {
   withParticipantsSeen,
 } from "./history/meeting-session.ts";
 export {
+  type MeetingCaptureClock,
+  mapRecordingInterval,
+  type RecordingCoverageSpan,
+  type RecordingSourceInterval,
+  type RecordingTiming,
+  type TranscriptCaptureTiming,
+} from "./history/recording-timing.ts";
+export type { SavedTranscript, SavedTranscriptLine } from "./history/saved-transcript.ts";
+export {
   type ConnectionState,
   type DisconnectReason,
   isInRoom,
@@ -176,12 +185,3 @@ export { type Capability, mergeCapabilities } from "./notes/capability.ts";
 export type { Note } from "./notes/note.ts";
 export { err, ok, type Result } from "./shared/result.ts";
 export { oppositeTheme, parseTheme, type Theme } from "./theme/theme.ts";
-export type { SavedTranscript, SavedTranscriptLine } from "./history/saved-transcript.ts";
-export {
-  type MeetingCaptureClock,
-  type RecordingCoverageSpan,
-  type RecordingSourceInterval,
-  type RecordingTiming,
-  type TranscriptCaptureTiming,
-  mapRecordingInterval,
-} from "./history/recording-timing.ts";

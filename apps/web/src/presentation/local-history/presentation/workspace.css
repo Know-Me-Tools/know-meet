@@ -77,7 +77,9 @@
 }
 :root:has(.km-app[data-tauri]) .hw-side-dialog {
   --hw-drawer-top: calc(
-    var(--spacing-header-h) + var(--spacing-size-control-h-sm) + env(safe-area-inset-top)
+    var(--spacing-header-h) +
+    var(--spacing-size-control-h-sm) +
+    env(safe-area-inset-top)
   );
 }
 .hw-side-dialog:is([data-starting-style], [data-ending-style]) {
@@ -252,18 +254,6 @@
     padding-bottom: max(var(--s4), env(safe-area-inset-bottom));
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .hw-root,
-  .hw-root *,
-  .hw-dialog,
-  .hw-dialog *,
-  .hw-side-dialog {
-    transition: none !important;
-    animation: none !important;
-    scroll-behavior: auto !important;
-  }
-}
-
 .hw-rail-entry {
   position: relative;
   justify-content: center;
@@ -343,32 +333,74 @@
 .hw-storage-card small {
   color: inherit;
 }
-.hw-sidebar :is(.hw-toggle,.hw-row,.hw-storage-card):focus-visible {
+.hw-sidebar :is(.hw-toggle, .hw-row, .hw-storage-card):focus-visible {
   background: var(--focus);
   color: var(--on-focus);
 }
 @media (max-width: 599px) {
-  .hw-main, .hw-sections { background: var(--bg); }
-  .hw-mobile-nav { justify-content: space-between; }
-  .hw-mobile-nav, .hw-meeting-head { padding-block: var(--s1); }
-  .hw-title-line .hw-entry-heading { font-size: var(--text-xl); font-weight: 600; }
-  .hw-metadata { gap: var(--s1) var(--s2); margin-block: var(--s2); }
-  .hw-sections { gap: 0; padding-inline: var(--s1); }
-  .hw-sections button { padding-inline: var(--s1); flex: 1; justify-content: center; font-size: var(--text-sm); }
-  .hw-sections button .hw-icon { display: none; }
-  .hw-sidebar .hw-chips button { min-height: var(--size-target); }
-  .hw-turn { grid-template-columns: var(--size-target) minmax(0, 1fr); gap: var(--s2); }
+  .hw-main,
+  .hw-sections {
+    background: var(--bg);
+  }
+  .hw-mobile-nav {
+    justify-content: space-between;
+  }
+  .hw-mobile-nav,
+  .hw-meeting-head {
+    padding-block: var(--s1);
+  }
+  .hw-title-line .hw-entry-heading {
+    font-size: var(--text-xl);
+    font-weight: 600;
+  }
+  .hw-metadata {
+    gap: var(--s1) var(--s2);
+    margin-block: var(--s2);
+  }
+  .hw-sections {
+    gap: 0;
+    padding-inline: var(--s1);
+  }
+  .hw-sections button {
+    padding-inline: var(--s1);
+    flex: 1;
+    justify-content: center;
+    font-size: var(--text-sm);
+  }
+  .hw-sections button .hw-icon {
+    display: none;
+  }
+  .hw-sidebar .hw-chips button {
+    min-height: var(--size-target);
+  }
+  .hw-turn {
+    grid-template-columns: var(--size-target) minmax(0, 1fr);
+    gap: var(--s2);
+  }
   /* The shared popup centers via Tailwind's individual translate axes.
      Reset the inputs too, since bundling can fold translate into transform. */
-  [data-slot].hw-dialog:is(.hw-sheet,.hw-drawer) {
+  [data-slot].hw-dialog:is(.hw-sheet, .hw-drawer) {
     left: 0;
     right: 0;
     top: auto;
     bottom: 0;
     --tw-translate-x: 0px;
     --tw-translate-y: 0px;
-    transform: none !important;
+    transform: none;
     max-width: 100%;
     overflow: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hw-root,
+  .hw-root *,
+  .hw-dialog,
+  .hw-dialog *,
+  .hw-side-dialog,
+  .hw-side-dialog[data-ending-style] {
+    transition: none;
+    animation: none;
+    scroll-behavior: auto;
   }
 }

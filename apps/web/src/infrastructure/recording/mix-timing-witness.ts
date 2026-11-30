@@ -90,7 +90,10 @@ export function createMixTap(
           envelope: values,
           ...(strength === undefined
             ? {}
-            : { bandwidth: bandwidth.slice(bin, bin + WITNESS_SAMPLES), transitionStrength: strength }),
+            : {
+                bandwidth: bandwidth.slice(bin, bin + WITNESS_SAMPLES),
+                transitionStrength: strength,
+              }),
         };
       };
       const half = WITNESS_SAMPLES / 2;
@@ -103,8 +106,11 @@ export function createMixTap(
         }
         // Require the transition itself at the center, with a full half
         // window already rendered on each side of it.
-        const local = (envelope[center] ?? 0) + (envelope[center + 1] ?? 0)
-          - (envelope[center - 1] ?? 0) - (envelope[center - 2] ?? 0);
+        const local =
+          (envelope[center] ?? 0) +
+          (envelope[center + 1] ?? 0) -
+          (envelope[center - 1] ?? 0) -
+          (envelope[center - 2] ?? 0);
         const strength = Math.abs(difference * local);
         if (strength > strongest) {
           strongest = strength;

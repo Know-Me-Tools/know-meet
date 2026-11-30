@@ -1,6 +1,7 @@
 // TJ-ARCH-MOB-001 compliant
-import type { MeetingCaptureClock } from "@know-meet/domain";
+
 import type { RealtimeRoom } from "@know-meet/application";
+import type { MeetingCaptureClock } from "@know-meet/domain";
 import type { CompositeRecorder, RecordingLibrary } from "../../infrastructure/recording";
 
 /**

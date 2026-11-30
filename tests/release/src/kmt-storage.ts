@@ -152,7 +152,10 @@ export async function denyTranscriptDurability(
   const group = target === "history" ? "know-meet-history" : GROUP;
   const findRetained = async () => {
     for (const instance of page.workers()) {
-      if (matchingWorker.test(instance.url()) && (await instance.evaluate(() => self.name)) === name) {
+      if (
+        matchingWorker.test(instance.url()) &&
+        (await instance.evaluate(() => self.name)) === name
+      ) {
         return instance;
       }
     }

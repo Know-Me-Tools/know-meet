@@ -218,8 +218,7 @@ export async function readWebmCoverage(
     if (type !== VIDEO && type !== AUDIO) return;
     const time = ((clusterTime + offset) * scale) / DEFAULT_SCALE_NS;
     if (onOpusBlock && type === AUDIO) {
-      if (!info || info.codec !== "A_OPUS" || laced)
-        throw new RangeError("Unsupported timing track");
+      if (info?.codec !== "A_OPUS" || laced) throw new RangeError("Unsupported timing track");
       await onOpusBlock({
         ptsMs: time - info.delayMs,
         resolutionMs: scale / DEFAULT_SCALE_NS,

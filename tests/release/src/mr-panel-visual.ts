@@ -24,7 +24,7 @@ async function tabTo(page: Page, selector: string) {
     if (await element.evaluate((el) => document.activeElement === el)) return;
     await page.keyboard.press("Tab");
   }
-  throw new Error("Cannot reach " + selector + " by keyboard");
+  throw new Error(`Cannot reach ${selector} by keyboard`);
 }
 
 const MAX_REDUCED_MOTION_MS = 0.001; // --dur-reduced-motion in the pinned design tokens.
@@ -64,7 +64,7 @@ export async function visualCell(
   theme: Theme,
   control: boolean,
 ) {
-  const key = theme + "-" + size.width;
+  const key = `${theme}-${size.width}`;
   await page.bringToFront();
   await page.setViewportSize(size);
   await page.emulateMedia({
@@ -72,7 +72,7 @@ export async function visualCell(
   });
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
   await expect(panel(page)).toBeHidden();
-  await attachScreenshot(info, page, key + "-closed");
+  await attachScreenshot(info, page, `${key}-closed`);
   const closed = await bounds(page);
   if (control) {
     await tabTo(page, "#km-room-open-transcript");
@@ -80,7 +80,7 @@ export async function visualCell(
   } else await invoker(page).click();
   await expect(panel(page)).toBeVisible();
   const opened = await bounds(page);
-  await attachScreenshot(info, page, key + "-open");
+  await attachScreenshot(info, page, `${key}-open`);
   const css = await panel(page).evaluate((el) => {
     const s = getComputedStyle(el);
     return {
@@ -91,7 +91,7 @@ export async function visualCell(
       background: s.backgroundColor,
     };
   });
-  await attachJson(info, key + "-bounds.json", { closed, opened, css });
+  await attachJson(info, `${key}-bounds.json`, { closed, opened, css });
   stable(closed, opened, size.width >= 1024);
   if (size.width >= 1024) near(opened.panel.width, 400, "default desktop dock");
   else near(opened.stage.width, closed.stage.width, "overlay leaves stage width unchanged");
@@ -103,7 +103,7 @@ export async function visualCell(
     "true",
   );
   const transcriptLayout = await assertPanelContentLayout(page);
-  await attachJson(info, key + "-transcript-layout.json", transcriptLayout);
+  await attachJson(info, `${key}-transcript-layout.json`, transcriptLayout);
   if (control && size.width === 375) {
     await expect(
       page.getByRole("heading", {
@@ -114,11 +114,11 @@ export async function visualCell(
   }
   const findings = await auditCell(page).catch((error: unknown) => {
     if (error instanceof Error && error.message.includes("Target crashed")) {
-      throw blocked("Accessibility browser target crashed in " + key);
+      throw blocked(`Accessibility browser target crashed in ${key}`);
     }
     throw error;
   });
-  await attachJson(info, key + "-contrast.json", findings);
+  await attachJson(info, `${key}-contrast.json`, findings);
   if (control) {
     expect(css.reducedMotion).toBe(true);
     expect(reducedMotionTiming(css.transitionDuration), "effectively instant panel motion").toBe(
@@ -126,18 +126,18 @@ export async function visualCell(
     );
     expect(reducedMotionTiming(css.transitionDelay), "no retained transition delay").toBe(true);
     if (size.width < 1024) {
-      await attachJson(info, key + "-modal-tab-order.json", {
+      await attachJson(info, `${key}-modal-tab-order.json`, {
         forward: await tabInsideOverlay(page, "Tab"),
         reverse: await tabInsideOverlay(page, "Shift+Tab"),
       });
     }
     await tabTo(page, '.meeting-panel [role="tab"][aria-selected="true"]');
     const focus = await readFocusStop(page);
-    await attachJson(info, key + "-focus.json", focus);
+    await attachJson(info, `${key}-focus.json`, focus);
     expect(focus).not.toBeNull();
     await page.keyboard.press("ArrowRight");
     await expect(tabs.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
-    await attachJson(info, key + "-chat-layout.json", await assertPanelContentLayout(page));
+    await attachJson(info, `${key}-chat-layout.json`, await assertPanelContentLayout(page));
     await page.keyboard.press("Escape");
     await expect(panel(page)).toBeHidden();
     await expect(invoker(page)).toBeFocused();
@@ -152,10 +152,10 @@ export async function visualCell(
       const expanded = await bounds(page);
       near(expanded.shell.height, expanded.panel.height, "expanded phone sheet height");
       stable(closed, expanded, false);
-      await attachScreenshot(info, page, key + "-expanded");
+      await attachScreenshot(info, page, `${key}-expanded`);
     }
     await tabs.getByRole("tab", { name: "Chat", exact: true }).click();
-    await attachJson(info, key + "-chat-layout.json", await assertPanelContentLayout(page));
+    await attachJson(info, `${key}-chat-layout.json`, await assertPanelContentLayout(page));
     await closePanel(page).click();
     await expect(panel(page)).toBeHidden();
     await expect(invoker(page)).toBeFocused();

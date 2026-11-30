@@ -26,7 +26,7 @@ export function Recordings({ entry }: { entry: WorkspaceEntry }) {
                 }
               </p>
               <small>
-                {c.coverage === "known" && Boolean(c.spans?.length)
+                {c.coverage === "known" && c.spans?.length
                   ? "Recording timing available"
                   : "Recording timing is unknown"}
               </small>
@@ -35,7 +35,7 @@ export function Recordings({ entry }: { entry: WorkspaceEntry }) {
                   <summary>Timing evidence</summary>
                   <ul>
                     {c.spans.map((span) => (
-                      <li key={span.meetingStartMs + "-" + span.mediaStartMs}>
+                      <li key={`${span.meetingStartMs}-${span.mediaStartMs}`}>
                         Meeting {span.meetingStartMs}–{span.meetingEndMs} ms · Media{" "}
                         {span.mediaStartMs}–{span.mediaEndMs} ms · Estimated uncertainty ±
                         {span.uncertaintyMs} ms
@@ -65,7 +65,7 @@ export function Recordings({ entry }: { entry: WorkspaceEntry }) {
                 </details>
               )}
               {c.status === "available" && (
-                <Link to="/recordings" hash={"recording:" + c.id} preload={false}>
+                <Link to="/recordings" hash={`recording:${c.id}`} preload={false}>
                   Open in Recordings
                 </Link>
               )}

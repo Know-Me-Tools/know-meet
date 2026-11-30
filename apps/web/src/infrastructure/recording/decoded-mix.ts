@@ -174,7 +174,11 @@ function alignRun(
     const estimate = witness.meetingStartMs - observed.encoderStartMs + firstPtsMs;
     // A second run inside this witness's search could hide a competing hit.
     if (run.firstPtsMs !== firstPtsMs && estimate - radius < run.firstPtsMs) continue;
-    if (!finalRun && estimate + radius + witness.envelope.length * ENVELOPE_BIN_MS > run.endSampleMs) continue;
+    if (
+      !finalRun &&
+      estimate + radius + witness.envelope.length * ENVELOPE_BIN_MS > run.endSampleMs
+    )
+      continue;
     const hit = match(witness, estimate, bins, radius);
     if (!hit) continue;
     const packet = packetTimes.find((p) => p.sampleMs <= hit.mediaMs && hit.mediaMs < p.endMs);

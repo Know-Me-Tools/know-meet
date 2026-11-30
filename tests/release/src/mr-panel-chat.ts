@@ -198,8 +198,8 @@ export async function chatAudience(
     if (leak) {
       const evidence = process.env["MR_B4_EVIDENCE"];
       if (!evidence) throw blocked("MR_B4_EVIDENCE is missing during confidentiality stop");
-      const finding = "MR-7 observed private payload at bystander: " + leak;
-      await writeFile(join(evidence, "unsafe-stop"), finding + "\n");
+      const finding = `MR-7 observed private payload at bystander: ${leak}`;
+      await writeFile(join(evidence, "unsafe-stop"), `${finding}\n`);
       await attachJson(info, "bystander-delivery.json", { finding });
     }
     return leak;
@@ -242,5 +242,5 @@ export async function chatAudience(
     await expectMessage(b, draft, "Private from Guest A", receiver.name);
   }
   for (const p of [sender, receiver, bystander])
-    await attachScreenshot(info, p.page, p.name + "-chat");
+    await attachScreenshot(info, p.page, `${p.name}-chat`);
 }

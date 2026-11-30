@@ -385,7 +385,7 @@ export async function sayAndSettle(
   const alignment =
     align(pcm, wav.envelope, wav.onset, local, at) ?? alignFallback?.(pcm, wav.envelope, local, at);
   if (!row || (mode === "known-words" && !hasExpectedWord(row.word)) || !alignment) {
-    await attachJson(info, "reader-cue-" + cue.key + "-unproved.json", {
+    await attachJson(info, `reader-cue-${cue.key}-unproved.json`, {
       cue: cue.key,
       at,
       expected: cue.text,
@@ -396,7 +396,7 @@ export async function sayAndSettle(
       transport: await speechTransport(host, at - 250),
       changes: observed.filter((item) => prior.get(item.id)?.provisional || !prior.has(item.id)),
     });
-    throw blocked("spoken reader cue did not produce the required settled input: " + cue.key);
+    throw blocked(`spoken reader cue did not produce the required settled input: ${cue.key}`);
   }
   return { at, id: row.id, text: row.word, track: alignment.track, alignment };
 }

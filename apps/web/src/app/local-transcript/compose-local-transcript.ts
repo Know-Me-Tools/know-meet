@@ -92,7 +92,12 @@ export function composeLocalTranscript(
     try {
       const owner = guestOwner(true);
       if (owner)
-        observation = { epoch: clock.epochId, transportEpoch, owner, occurrence: clock.occurrenceId };
+        observation = {
+          epoch: clock.epochId,
+          transportEpoch,
+          owner,
+          occurrence: clock.occurrenceId,
+        };
     } catch {
       /* Without local owner evidence, leave observation unknown. */
     }

@@ -190,6 +190,15 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
+.hw-entry-grid,
+.hw-entry-grid tbody,
+.hw-day-row,
+.hw-day-row td {
+  display: block;
+}
+.hw-entry-grid td {
+  padding: 0;
+}
 .hw-day {
   margin: var(--s4) var(--s2) var(--s1);
 }
@@ -259,7 +268,6 @@
 .hw-source-cards small,
 .hw-metadata,
 .hw-page > p,
-.hw-overview section > p,
 .hw-page small,
 .hw-clip-list p,
 .hw-entry-note {
@@ -329,6 +337,9 @@
 .hw-storage-card small,
 .hw-result-group > p {
   font-size: var(--text-xs);
+}
+.hw-overview section > p {
+  color: var(--fg-sub);
 }
 .hw-side-rail,
 .hw-swipe-delete,

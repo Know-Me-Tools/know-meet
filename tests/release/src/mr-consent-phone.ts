@@ -199,7 +199,7 @@ export async function withPhysicalPhone(
       adb("read Android device properties", "-t", transportId, "shell", "getprop", name);
     if (prop("ro.kernel.qemu") === "1" || prop("ro.product.model") !== model)
       throw blocked("the admitted transport does not match the physical handset model");
-    const os = "Android " + prop("ro.build.version.release");
+    const os = `Android ${prop("ro.build.version.release")}`;
     stage = "connect CDP";
     remote = await chromium.connectOverCDP(loopbackCdp);
     remote.on("disconnected", () => lost("CDP disconnected"));

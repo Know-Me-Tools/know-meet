@@ -1,24 +1,15 @@
 // TJ-ARCH-MOB-001 compliant
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { parseFragment, readTabs, type Tab } from "../application/workspace-navigation";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useWidthClass } from "../../../app/frame/use-width-class";
 import type {
   GroupKey,
   HistorySection,
   HistoryWorkspaceModel,
 } from "../application/workspace-model";
-import { compareKeys, initialSection, searchEntries } from "../application/workspace-reading";
+import { parseFragment, readTabs, type Tab } from "../application/workspace-navigation";
 import type { Hit } from "../application/workspace-reading";
-import { Action, Icon } from "./workspace-controls";
-import { DeleteConfirmation, StorageDrawer } from "./workspace-dialogs";
-import { WorkspaceMeeting } from "./workspace-meeting";
-import { WorkspaceListDrawer } from "./workspace-list-drawer";
-import { WorkspaceTabs } from "./workspace-tabs";
-import { resultControlId, WorkspaceResults } from "./workspace-results";
-import { WorkspaceSidebar } from "./workspace-sidebar";
-import type { Filter } from "./workspace-sidebar";
-import type { ReaderTarget } from "./workspace-transcript";
+import { compareKeys, initialSection, searchEntries } from "../application/workspace-reading";
 import {
   restoreBookmark,
   saveRecordingReturn,
@@ -26,6 +17,15 @@ import {
   useWorkspaceBookmarks,
 } from "./use-workspace-bookmarks";
 import { useWorkspaceUndo } from "./use-workspace-undo";
+import { Action, Icon } from "./workspace-controls";
+import { DeleteConfirmation, StorageDrawer } from "./workspace-dialogs";
+import { WorkspaceListDrawer } from "./workspace-list-drawer";
+import { WorkspaceMeeting } from "./workspace-meeting";
+import { resultControlId, WorkspaceResults } from "./workspace-results";
+import type { Filter } from "./workspace-sidebar";
+import { WorkspaceSidebar } from "./workspace-sidebar";
+import { WorkspaceTabs } from "./workspace-tabs";
+import type { ReaderTarget } from "./workspace-transcript";
 import "./workspace.css";
 
 function deletionNotice(key: GroupKey | null, all: boolean) {
@@ -46,7 +46,7 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
   const results = hash.replace(/^#/, "") === "results";
   const active = model.entries.find((e) => e.key === route.key);
   const section = route.section ?? (active ? initialSection(active) : "overview");
-  const storageKey = "km-history-tabs-v2:" + model.ownerKey;
+  const storageKey = `km-history-tabs-v2:${model.ownerKey}`;
   const [tabs, setTabs] = useState<Tab[]>(() =>
     model.status === "ready" ? readTabs(storageKey) : [],
   );
@@ -87,8 +87,12 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
   );
   const input = useRef<HTMLInputElement>(null);
   const drawerOpener = useRef<HTMLElement | null>(null);
-  const { focusReader, browsing, beforeSearch, restore, remember } =
-    useWorkspaceBookmarks(hash, inline, inDetail, input);
+  const { focusReader, browsing, beforeSearch, restore, remember } = useWorkspaceBookmarks(
+    hash,
+    inline,
+    inDetail,
+    input,
+  );
   const go = (next: string, replace = false) =>
     void nav({ to: "/history", hash: next, replace, resetScroll: false });
   const recordingRestoreReady = useRef(true);
@@ -107,8 +111,8 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
   }, [model.status, model.ownerKey, hash, inline]);
   function focusRow(key: GroupKey | null) {
     requestAnimationFrame(() => {
-      const row = key && document.getElementById("hw-row-" + key);
-      if (row && row.getClientRects().length) row.focus();
+      const row = key && document.getElementById(`hw-row-${key}`);
+      if (row?.getClientRects().length) row.focus();
       else document.getElementById("hw-page-title")?.focus();
     });
   }
@@ -130,13 +134,13 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
       }
     }
   }
-  function runSearch() {
+  function runSearch(from = hash) {
     if (!query.trim()) return;
     if (!results) {
-      returnHash.current = hash;
+      returnHash.current = from;
       beforeSearch.current = inDetail
         ? null
-        : remember(hash, false, input.current?.id ?? "hw-page-title");
+        : remember(from, false, input.current?.id ?? "hw-page-title");
     }
     if (search !== query.trim()) setExpanded([]);
     setSearch(query.trim());
@@ -144,9 +148,10 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
     setSide(false);
     if (!results) go("results");
   }
+  const runDeferredSearch = useEffectEvent(runSearch);
   useEffect(() => {
     if (phone || !query.trim() || priorSearch.current === query) return;
-    const id = setTimeout(runSearch, 200);
+    const id = setTimeout(() => runDeferredSearch(hash), 200);
     return () => clearTimeout(id);
   }, [query, phone, hash]);
   useEffect(() => {
@@ -168,7 +173,7 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
   }, [active, section, model.status, model.entries, tabs, storageKey]);
   const open = (key: GroupKey, s?: HistorySection, hit?: Hit) => {
     setSide(false);
-    const clickedId = document.activeElement?.id || "hw-row-" + key;
+    const clickedId = document.activeElement?.id || `hw-row-${key}`;
     if (hit) {
       browsing.current = remember("results", true, resultControlId(key, hit));
       restore.current = browsing.current;
@@ -188,7 +193,7 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
           offset: hit.offset,
         }),
       );
-      go(key + "/" + hit.section + "/" + a);
+      go(`${key}/${hit.section}/${a}`);
     } else {
       if (!inDetail || clickedId.startsWith("hw-row-")) {
         browsing.current = remember("", false, clickedId);
@@ -197,7 +202,7 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
       drawerOpener.current = null;
       setTarget(null);
       focusReader.current = true;
-      go(key + (s ? "/" + s : ""));
+      go(key + (s ? `/${s}` : ""));
     }
   };
   function closeTab(key: GroupKey) {
@@ -304,7 +309,7 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
           filters,
           page,
         });
-        void nav({ to: "/recordings", hash: "recording:" + id });
+        void nav({ to: "/recordings", hash: `recording:${id}` });
       }}
       remove={setDeletion}
       storage={() => {
@@ -323,7 +328,13 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
   const deepTarget = useMemo(
     () =>
       route.key && route.anchor
-        ? { key: route.key, ...route.anchor, query: "", offset: route.anchor.offset ?? 0, serial: hash }
+        ? {
+            key: route.key,
+            ...route.anchor,
+            query: "",
+            offset: route.anchor.offset ?? 0,
+            serial: hash,
+          }
         : null,
     [route, hash],
   );
@@ -336,6 +347,9 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
       ? target
       : deepTarget;
   const unavailable = route.invalid || Boolean(route.key && !active && model.status === "ready");
+  const viewLabel =
+    inline && results ? "hw-tab-results" : !phone && active ? `hw-tab-${active.key}` : null;
+  const viewPanel = viewLabel ? { role: "tabpanel", "aria-labelledby": viewLabel } : {};
   return (
     <div
       className="hw-root"
@@ -367,24 +381,12 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
           active={route.key}
           open={(key, s) => {
             setTarget(null);
-            go(key + "/" + s);
+            go(`${key}/${s}`);
           }}
           closeTab={closeTab}
         />
 
-        <div
-          id="hw-open-view"
-          role={((inline && results) || (!phone && active)) ? "tabpanel" : undefined}
-          aria-labelledby={
-            phone
-              ? undefined
-              : inline && results
-                ? "hw-tab-results"
-                : active
-                  ? "hw-tab-" + active.key
-                  : undefined
-          }
-        >
+        <div id="hw-open-view" {...viewPanel}>
           {model.migrationPending && inDetail && (
             <p role="status" className="hw-warning">
               Older transcripts are still managed by their original store. Finish active meetings
@@ -403,7 +405,9 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
               <Action onClick={model.reload}>Try again</Action>
             </div>
           ) : results ? (
-            inline ? searchResults : null
+            inline ? (
+              searchResults
+            ) : null
           ) : unavailable ? (
             <div className="hw-empty">
               <h2>Entry unavailable</h2>
@@ -422,7 +426,7 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
               target={currentTarget}
               choose={(s) => {
                 setTarget(null);
-                go(active.key + "/" + s);
+                go(`${active.key}/${s}`);
               }}
               model={model}
               remove={() => setDeletion(active.key)}
@@ -479,8 +483,7 @@ export function HistoryWorkspace({ model }: { model: HistoryWorkspaceModel }) {
       {(pending || notice) && (
         <div className="hw-toast">
           <span role="status">
-            {notice ||
-              (pending && deletionNotice(pending.key, pending.all))}
+            {notice || (pending && deletionNotice(pending.key, pending.all))}
           </span>
           {pending && <Action onClick={() => void undo()}>Undo</Action>}
           {!pending && (

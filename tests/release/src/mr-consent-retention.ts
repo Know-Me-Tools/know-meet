@@ -110,7 +110,7 @@ async function grantWithBystander(
       .toBe(true);
   } finally {
     const after = await seen(host);
-    await attachJson(info, label + "-grant.json", {
+    await attachJson(info, `${label}-grant.json`, {
       readiness,
       request,
       decisions,
@@ -162,8 +162,9 @@ async function openHistory(page: Page) {
   await page.getByTestId("km-nav-history").click();
   await expect(page).toHaveURL(/\/history(?:#|$)/);
   const history = page.getByTestId("km-screen-history");
-  await expect(history.getByRole("textbox", { name: "Search History", exact: true })
-    .filter({ visible: true })).toBeVisible();
+  await expect(
+    history.getByRole("textbox", { name: "Search History", exact: true }).filter({ visible: true }),
+  ).toBeVisible();
   return history;
 }
 
@@ -173,7 +174,7 @@ async function assertNothingRetained(page: Page) {
     ["catalog", catalog],
     ["legacy", legacy],
   ] as const) {
-    expect(snapshot, name + " has no persisted transcript headers or segments").toEqual({
+    expect(snapshot, `${name} has no persisted transcript headers or segments`).toEqual({
       entries: 0,
       segments: 0,
       words: [],
@@ -200,7 +201,7 @@ async function markers(f: ConsentRoom, text: string, id: number) {
   );
   if (!part.length)
     throw blocked("no distinct, sufficiently specific provisional marker was observed");
-  return [...part, text, '"segmentId":' + id, '"lineId":' + id];
+  return [...part, text, `"segmentId":${id}`, `"lineId":${id}`];
 }
 export async function retainCase(
   browser: Browser,
@@ -212,10 +213,10 @@ export async function retainCase(
   async function observe(name: string, exercise: () => Promise<void>) {
     try {
       await exercise();
-      await attachJson(info, name + "-outcome.json", { status: "PASS" });
+      await attachJson(info, `${name}-outcome.json`, { status: "PASS" });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      await attachJson(info, name + "-outcome.json", {
+      await attachJson(info, `${name}-outcome.json`, {
         status: reason.includes("BLOCKED:") ? "BLOCKED" : "FAIL",
         reason,
       });

@@ -3,8 +3,8 @@ import type { RealtimeRoom, RecordingCapturePolicy } from "@know-meet/applicatio
 import {
   conferencingErrors,
   err,
-  ok,
   type MeetingCaptureClock,
+  ok,
   type RecorderFailed,
   type RecorderFailureReason,
   type RecordingRequestId,
@@ -15,8 +15,8 @@ import type { RecordingIndexWriter } from "./library-types";
 import type { CaptureMicrophone } from "./local-microphone";
 import { MIN_FREE_BYTES, RECORDER_TIMESLICE_MS, recordingLockName } from "./recording-constants";
 import { assessRecordingMedia } from "./recording-playability";
-import { finalizeRecordingTiming } from "./recording-timing";
 import type { ChosenFormat } from "./recording-support";
+import { finalizeRecordingTiming } from "./recording-timing";
 import { openRecordingFile } from "./store/recording-files";
 import type { RecordingWriter } from "./writer/opfs-writer-client";
 
@@ -119,7 +119,10 @@ export class RecordingSession {
           if (this.captureStartedAt !== null) this.receivedMedia = true;
           if (this.captureStartedAt !== null && this.cutoffAt === null) {
             clearTimeout(this.stallTimer);
-            this.stallTimer = setTimeout(() => this.fail("failed", "chunk-stall"), STALL_TIMEOUT_MS);
+            this.stallTimer = setTimeout(
+              () => this.fail("failed", "chunk-stall"),
+              STALL_TIMEOUT_MS,
+            );
           }
           this.chunks = this.chunks
             .then(async () => writer.append(await chunk.arrayBuffer()))
@@ -149,7 +152,13 @@ export class RecordingSession {
       this.options.onFailure(reason);
       window.dispatchEvent(
         new CustomEvent("km-recording-diagnostic", {
-          detail: { clipId: this.id, kind: "first-failure", stage, reason, captureMs: this.captureMs },
+          detail: {
+            clipId: this.id,
+            kind: "first-failure",
+            stage,
+            reason,
+            captureMs: this.captureMs,
+          },
         }),
       );
     }
@@ -195,12 +204,18 @@ export class RecordingSession {
       this.captureStartedAt === null || file === null || sizeBytes === 0
         ? {
             verdict: "unusable" as const,
-            check: this.captureStartedAt === null ? "no-capture" : file === null ? "missing-file" : "empty",
+            check:
+              this.captureStartedAt === null
+                ? "no-capture"
+                : file === null
+                  ? "missing-file"
+                  : "empty",
           }
         : await assessRecordingMedia(file, this.options.format.mimeType, this.captureMs, progress);
     const media = assessment.verdict;
     // A canceled startup never admitted live sources and has no playable meeting clip.
-    if (this.captureStartedAt !== null && media !== "playable") this.fail("failed", assessment.check);
+    if (this.captureStartedAt !== null && media !== "playable")
+      this.fail("failed", assessment.check);
     const endReason =
       media === "unusable"
         ? "unusable"
@@ -217,7 +232,12 @@ export class RecordingSession {
     window.dispatchEvent(
       new CustomEvent("km-recording-diagnostic", {
         detail: {
-          clipId: this.id, kind: "indexed", endReason, assessment, progress, sizeBytes,
+          clipId: this.id,
+          kind: "indexed",
+          endReason,
+          assessment,
+          progress,
+          sizeBytes,
           captureMs: this.captureMs,
         },
       }),
@@ -231,16 +251,20 @@ export class RecordingSession {
       // Timing is supplementary. Stop, a new recording and ordinary playback
       // do not wait for the optional decode. A closed tab keeps unknown coverage.
       void finalizeRecordingTiming(this.id, clock, observed, file, (alignment) => {
-        window.dispatchEvent(new CustomEvent("km-recording-diagnostic", {
-          detail: { clipId: this.id, kind: "timing-alignment", ...alignment },
-        }));
+        window.dispatchEvent(
+          new CustomEvent("km-recording-diagnostic", {
+            detail: { clipId: this.id, kind: "timing-alignment", ...alignment },
+          }),
+        );
       })
         .then(async (timing) => {
           if (timing?.evidence !== "decoded-mix-correlation") return;
           const updated = await index.attachTiming?.(this.id, endedAt, sizeBytes, timing);
-          window.dispatchEvent(new CustomEvent("km-recording-diagnostic", {
-            detail: { clipId: this.id, kind: "timing-index", updated: updated === true },
-          }));
+          window.dispatchEvent(
+            new CustomEvent("km-recording-diagnostic", {
+              detail: { clipId: this.id, kind: "timing-index", updated: updated === true },
+            }),
+          );
         })
         .catch(() => undefined);
     }

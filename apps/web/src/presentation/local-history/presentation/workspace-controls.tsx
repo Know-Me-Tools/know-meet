@@ -43,7 +43,7 @@ export function Highlight({
   return <>{nodes}</>;
 }
 export function sourceElement(source: string) {
-  return "hw-source-" + source;
+  return `hw-source-${source}`;
 }
 export function focusSource(source: string) {
   const el = document.getElementById(sourceElement(source));

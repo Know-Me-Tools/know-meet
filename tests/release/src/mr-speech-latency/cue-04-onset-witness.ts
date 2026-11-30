@@ -13,8 +13,7 @@ export function cue04OnsetWitness(
   scheduled: number,
   devonTrack: string,
 ) {
-  if (reference.length < CUE_04_LEADING_BINS || onset < 0 || onset >= CUE_04_SPLIT_BIN)
-    return null;
+  if (reference.length < CUE_04_LEADING_BINS || onset < 0 || onset >= CUE_04_SPLIT_BIN) return null;
 
   function matchWindow(start: number, end: number) {
     const offsets = new Set<number>();
@@ -53,7 +52,9 @@ export function cue04OnsetWitness(
   // Clock uncertainty alone can make nearby false matches overlap. All three
   // windows must also agree on the exact projected start in admitted samples.
   const admittedOffsets = new Set(
-    samples.filter(({ local, track }) => !local && track === leading.track).map((row) => row.offset),
+    samples
+      .filter(({ local, track }) => !local && track === leading.track)
+      .map((row) => row.offset),
   );
   const leadingOffsets = Array.from({ length: CUE_04_LEADING_BINS }, (_, i) => i * BIN_SAMPLES);
   const commonStarts = leading.projectedStarts.filter(

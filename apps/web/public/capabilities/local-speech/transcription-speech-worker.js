@@ -63,7 +63,7 @@ function observePreparation(resources, id) {
   return {
     progress(event) {
       if (event?.status !== "progress" || typeof event.file !== "string") return;
-      const path = resources.modelRoot + resources.modelKey + "/" + event.file;
+      const path = `${resources.modelRoot + resources.modelKey}/${event.file}`;
       if (admitted.has(path)) observe(path, event.loaded);
     },
     finish() {

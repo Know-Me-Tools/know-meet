@@ -1,7 +1,8 @@
 // TJ-ARCH-MOB-001 compliant
+
+import type { HistoryDatabase } from "./history-database";
 import { historyWorkspaceTables } from "./history-workspace-schema";
 import { transcriptTables } from "./transcript-schema";
-import type { HistoryDatabase } from "./history-database";
 
 /**
  * Local history schema (wc09 task 9.2). One migration per array entry, each a list of

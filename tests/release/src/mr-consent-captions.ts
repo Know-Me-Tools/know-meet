@@ -69,7 +69,7 @@ async function placed(page: Page, info: TestInfo, name: string) {
       lines,
     };
   });
-  await attachJson(info, name + "-bounds.json", visible);
+  await attachJson(info, `${name}-bounds.json`, visible);
   expect(visible.visibleVideo).toBe(true);
   expect(visible.overStage).toBe(true);
   expect(visible.lines.every((row) => row.label && row.onScreen)).toBe(true);
@@ -96,7 +96,7 @@ export async function captionCase(
         detail: detail.slice(0, 900),
       });
     }
-    await attachJson(info, profile + ".json", results[results.length - 1]);
+    await attachJson(info, `${profile}.json`, results[results.length - 1]);
   }
   await sub("desktop", () =>
     withRoom(browser, baseURL, info, async (f) => {
@@ -288,6 +288,6 @@ export async function captionCase(
     results.find((x) => x.status === "FAIL") ?? results.find((x) => x.status === "BLOCKED");
   if (failure)
     throw new Error(
-      failure.status + ": " + failure.profile + " " + failure.detail.replaceAll("BLOCKED:", ""),
+      `${failure.status}: ${failure.profile} ${failure.detail.replaceAll("BLOCKED:", "")}`,
     );
 }

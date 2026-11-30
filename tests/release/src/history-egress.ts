@@ -2,7 +2,13 @@ import type { Page, Request } from "@playwright/test";
 import { observeWorkerCoverage } from "./history-worker-coverage";
 
 type Message = { method?: string; params?: Record<string, unknown> };
-type WorkerRequest = { targetId: string; requestId: string; method: string; url: string; finished: boolean };
+type WorkerRequest = {
+  targetId: string;
+  requestId: string;
+  method: string;
+  url: string;
+  finished: boolean;
+};
 export async function observeHistory(page: Page, markers: readonly string[], onLeak?: () => void) {
   const context = page.context();
   const debuggerSession = await context.newCDPSession(page);
@@ -14,7 +20,7 @@ export async function observeHistory(page: Page, markers: readonly string[], onL
     const raw = typeof value === "string" ? value : (JSON.stringify(value) ?? "");
     let text = raw;
     try {
-      text += " " + decodeURIComponent(raw);
+      text += ` ${decodeURIComponent(raw)}`;
     } catch {
       /* Literal percent. */
     }
@@ -37,33 +43,35 @@ export async function observeHistory(page: Page, markers: readonly string[], onL
         postDataEntries?: { bytes?: string }[];
       };
       if (!/^https?:/.test(r.url)) return;
-      const request = scope === "worker" && targetId && typeof p.requestId === "string"
-        ? { targetId, requestId: p.requestId, method: r.method, url: r.url, finished: false }
-        : undefined;
-      inspect(scope + ":url", r.url);
-      inspect(scope + ":headers", r.headers);
-      inspect(scope + ":body", r.postData, request);
-      if (p.type === "Ping") inspect(scope + ":beacon", r.postData);
+      const request =
+        scope === "worker" && targetId && typeof p.requestId === "string"
+          ? { targetId, requestId: p.requestId, method: r.method, url: r.url, finished: false }
+          : undefined;
+      inspect(`${scope}:url`, r.url);
+      inspect(`${scope}:headers`, r.headers);
+      inspect(`${scope}:body`, r.postData, request);
+      if (p.type === "Ping") inspect(`${scope}:beacon`, r.postData);
       for (const [name, value] of Object.entries(r.headers ?? {})) {
-        if (name.toLowerCase() === "referer") inspect(scope + ":referrer", value);
+        if (name.toLowerCase() === "referer") inspect(`${scope}:referrer`, value);
       }
       for (const part of r.postDataEntries ?? [])
-        if (part.bytes) inspect(scope + ":body", Buffer.from(part.bytes, "base64").toString(), request);
+        if (part.bytes)
+          inspect(`${scope}:body`, Buffer.from(part.bytes, "base64").toString(), request);
       if (r.hasPostData && !r.postData && !r.postDataEntries?.length)
-        gaps.push(scope + ":opaque upload");
+        gaps.push(`${scope}:opaque upload`);
     } else if (scope === "worker" && message.method === "Network.loadingFinished") {
       for (const { request } of matches)
         if (request && request.targetId === targetId && request.requestId === p.requestId)
           request.finished = true;
     } else if (message.method === "Network.requestWillBeSentExtraInfo")
-      inspect(scope + ":headers", p.headers);
-    else if (message.method === "Network.webSocketCreated") inspect(scope + ":socket-url", p.url);
+      inspect(`${scope}:headers`, p.headers);
+    else if (message.method === "Network.webSocketCreated") inspect(`${scope}:socket-url`, p.url);
     else if (message.method === "Network.webSocketWillSendHandshakeRequest")
-      inspect(scope + ":socket-headers", p.request);
+      inspect(`${scope}:socket-headers`, p.request);
     else if (message.method === "Network.webSocketFrameSent") {
       const frame = p.response as { opcode: number; payloadData: string };
       inspect(
-        scope + ":socket",
+        `${scope}:socket`,
         frame.opcode === 2
           ? Buffer.from(frame.payloadData, "base64").toString()
           : frame.payloadData,
@@ -97,9 +105,15 @@ export async function observeHistory(page: Page, markers: readonly string[], onL
   return {
     armedWorker: workers.armedWorker,
     completedWorkerPost(targetId: string, url: string, marker: string) {
-      return matches.some(match => match.channel === "worker:body" && match.marker === marker &&
-        match.request?.targetId === targetId && match.request.method === "POST" &&
-        match.request.url === url && match.request.finished);
+      return matches.some(
+        (match) =>
+          match.channel === "worker:body" &&
+          match.marker === marker &&
+          match.request?.targetId === targetId &&
+          match.request.method === "POST" &&
+          match.request.url === url &&
+          match.request.finished,
+      );
     },
     async finish() {
       const targets = await workers.finish().finally(() => {
@@ -107,8 +121,11 @@ export async function observeHistory(page: Page, markers: readonly string[], onL
         return debuggerSession.detach();
       });
       return {
-        matches: [...matches], channels: [...channels], gaps: [...gaps], targets,
-        workerCount: targets.filter(target => target.type.endsWith("worker")).length,
+        matches: [...matches],
+        channels: [...channels],
+        gaps: [...gaps],
+        targets,
+        workerCount: targets.filter((target) => target.type.endsWith("worker")).length,
       };
     },
   };

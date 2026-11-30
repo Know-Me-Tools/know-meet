@@ -16,7 +16,7 @@ async function observeDesign(
     for (const size of widths) {
       const layout = size.width < 600 ? "compact" : "desktop-tablet";
       jobs.push({
-        name: layout + "-" + theme + "-" + size.width,
+        name: `${layout}-${theme}-${size.width}`,
         run: () =>
           withPanelRoom(
             browser,
@@ -44,10 +44,10 @@ async function observeDesign(
 for (const leg of ["scenario", "control"] as const) {
   const control = leg === "control";
   const tags = (id: string) => ({
-    tag: ["@gpu", "@packaged-only", "@mr-" + leg, "@" + id],
+    tag: ["@gpu", "@packaged-only", `@mr-${leg}`, `@${id}`],
   });
   test(
-    "MR-4 " + leg + " · keep the meeting stage stable",
+    `MR-4 ${leg} · keep the meeting stage stable`,
     tags("MR-4"),
     async ({ browser, baseURL }, info) => {
       test.setTimeout(6 * 60_000);
@@ -57,7 +57,7 @@ for (const leg of ["scenario", "control"] as const) {
     },
   );
   test(
-    "MR-7 " + leg + " · chat with the intended audience",
+    `MR-7 ${leg} · chat with the intended audience`,
     tags("MR-7"),
     async ({ browser, baseURL }, info) => {
       test.setTimeout(6 * 60_000);
@@ -65,7 +65,7 @@ for (const leg of ["scenario", "control"] as const) {
     },
   );
   test(
-    "MR-9 " + leg + " · use the whole meeting interface across web layouts",
+    `MR-9 ${leg} · use the whole meeting interface across web layouts`,
     tags("MR-9"),
     async ({ browser, baseURL }, info) => {
       test.setTimeout(30 * 60_000);

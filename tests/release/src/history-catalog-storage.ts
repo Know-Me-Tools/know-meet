@@ -43,27 +43,39 @@ export function storageFacts(page: Page) {
 export async function nativeProtection(page: Page, setting: "granted" | "denied", info: TestInfo) {
   const origin = new URL(page.url()).origin;
   // Keep the browser-level override attached until this persistent browser closes.
-  const browser=page.context().browser();
-  if(!browser) throw Error("BLOCKED: no browser controller for the storage profile");
-  const cdp=await browser.newBrowserCDPSession();
-  const {targetInfos}=await cdp.send("Target.getTargets");
-  const targets=targetInfos.filter(target=>target.type==="page" && target.url===page.url());
-  if(targets.length!==1) throw Error("BLOCKED: could not identify the storage profile page");
-  const targetInfo=targets[0]!;
+  const browser = page.context().browser();
+  if (!browser) throw Error("BLOCKED: no browser controller for the storage profile");
+  const cdp = await browser.newBrowserCDPSession();
+  const { targetInfos } = await cdp.send("Target.getTargets");
+  const targets = targetInfos.filter(
+    (target) => target.type === "page" && target.url === page.url(),
+  );
+  const [targetInfo] = targets;
+  if (!targetInfo || targets.length !== 1)
+    throw Error("BLOCKED: could not identify the storage profile page");
   // getBrowserContexts lists explicit contexts. launchPersistentContext owns
   // the default context, which Browser.setPermission addresses by omitting its id.
-  const {browserContextIds,defaultBrowserContextId}=await cdp.send("Target.getBrowserContexts");
-  const browserContextId=browserContextIds.find(id=>id===targetInfo.browserContextId);
-  if(!browserContextId && defaultBrowserContextId && targetInfo.browserContextId)
+  const { browserContextIds, defaultBrowserContextId } = await cdp.send(
+    "Target.getBrowserContexts",
+  );
+  const browserContextId = browserContextIds.find((id) => id === targetInfo.browserContextId);
+  if (!browserContextId && defaultBrowserContextId && targetInfo.browserContextId)
     expect(targetInfo.browserContextId).toBe(defaultBrowserContextId);
   await cdp.send("Browser.setPermission", {
-    permission: { name: "persistent-storage" }, setting, origin, embeddedOrigin: origin,
+    permission: { name: "persistent-storage" },
+    setting,
+    origin,
+    embeddedOrigin: origin,
     ...(browserContextId ? { browserContextId } : {}),
   });
   const before = await storageFacts(page);
-  await info.attach(setting+"-native-before",{
-    body:JSON.stringify({targetId:targetInfo.targetId, contextId:targetInfo.browserContextId, ...before}),
-    contentType:"application/json",
+  await info.attach(`${setting}-native-before`, {
+    body: JSON.stringify({
+      targetId: targetInfo.targetId,
+      contextId: targetInfo.browserContextId,
+      ...before,
+    }),
+    contentType: "application/json",
   });
   expect(before.origin).toBe(origin);
   expect(before.permission).toBe(setting);
@@ -82,22 +94,26 @@ export async function nativeProtection(page: Page, setting: "granted" | "denied"
     });
     return calls;
   });
-  await page.getByRole("button", { name: /Saved on this device/ }).filter({ visible: true }).click();
+  await page
+    .getByRole("button", { name: /Saved on this device/ })
+    .filter({ visible: true })
+    .click();
   const sheet = page.getByRole("dialog", { name: "Saved on this device" });
   // The browser may already recognize its durable grant when the drawer opens.
-  const button=sheet.getByRole("button",{name:"Protect from automatic clearing"});
-  const requested=await button.isVisible();
+  const button = sheet.getByRole("button", { name: "Protect from automatic clearing" });
+  const requested = await button.isVisible();
   if (requested) {
     await button.click();
-    await expect.poll(() => request.evaluate(answers => answers.length)).toBe(1);
+    await expect.poll(() => request.evaluate((answers) => answers.length)).toBe(1);
   }
-  const calls = await request.evaluate(answers => [...answers]);
+  const calls = await request.evaluate((answers) => [...answers]);
   await request.dispose();
   const after = await storageFacts(page);
-  await info.attach(setting+"-native-after", {
-    body:JSON.stringify({calls,...after}),contentType:"application/json",
+  await info.attach(`${setting}-native-after`, {
+    body: JSON.stringify({ calls, ...after }),
+    contentType: "application/json",
   });
-  if(requested) expect(calls).toEqual([setting === "granted"]);
+  if (requested) expect(calls).toEqual([setting === "granted"]);
   else expect(before.protected).toBe(true);
   expect(after.permission).toBe(setting);
   expect(after.protected).toBe(setting === "granted");

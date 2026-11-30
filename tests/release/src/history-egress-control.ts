@@ -32,7 +32,7 @@ export async function controlCollector(marker: string) {
     const key = req.headers["sec-websocket-key"];
     if (!key) return socket.destroy();
     const accept = createHash("sha1")
-      .update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+      .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
       .digest("base64");
     socket.write(
       "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
@@ -58,7 +58,7 @@ export async function controlCollector(marker: string) {
     server.listen(0, "127.0.0.1", yes);
   });
   return {
-    url: "http://127.0.0.1:" + (server.address() as AddressInfo).port,
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     received,
     close: async () => {
       for (const s of sockets) s.destroy();

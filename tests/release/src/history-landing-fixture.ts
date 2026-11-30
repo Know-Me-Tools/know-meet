@@ -1,28 +1,37 @@
 import { createHash } from "node:crypto";
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { attachJson } from "./evidence.ts";
 import { fixtureId, ledger } from "./history-catalog-fixture.ts";
 import { installReleasedWriter, prepareReleasedOwner } from "./history-catalog-released.ts";
-import { openLegacyObserver, catalogSql, releasedGroup } from "./history-catalog-sql.ts";
-import { awaitDurableStage, observeDurableStage } from "./history-catalog-stage.ts";
 import { catalogState, reopenAfterLeaderExit } from "./history-catalog-reopen.ts";
-import { literal, unsafe, type Room } from "./history-live-room.ts";
-import { attachJson } from "./evidence.ts";
+import { catalogSql, openLegacyObserver, releasedGroup } from "./history-catalog-sql.ts";
+import { awaitDurableStage, observeDurableStage } from "./history-catalog-stage.ts";
+import { literal, type Room, unsafe } from "./history-live-room.ts";
 import { leave } from "./meeting-flow.ts";
 import { withPhysicalPhone } from "./mr-consent-phone.ts";
 import { recordedFileBytes } from "./rc-outcomes-browser.ts";
 import { blocked } from "./release-env.ts";
-import { RECORDING } from "./wc-test-ids.ts";
 import { answerConsent, expectIndicator, requestRecording, stopRecording } from "./wc-recording.ts";
 import { joinRoom, participantInContext } from "./wc-room.ts";
 import { readTaps } from "./wc-taps.ts";
+import { RECORDING } from "./wc-test-ids.ts";
 
 export const standalone = {
-  id: fixtureId(480), label: "Original words",
-  savedAt: new Date(Date.UTC(2024, 5, 1, 12)).toISOString(), incomplete: true,
+  id: fixtureId(480),
+  label: "Original words",
+  savedAt: new Date(Date.UTC(2024, 5, 1, 12)).toISOString(),
+  incomplete: true,
 };
-export const standaloneSource = [{
-  id: 31, startMs: 1000, endMs: 2000, speaker: "Ada", text: "standalone solstice", gap: false,
-}];
+export const standaloneSource = [
+  {
+    id: 31,
+    startMs: 1000,
+    endMs: 2000,
+    speaker: "Ada",
+    text: "standalone solstice",
+    gap: false,
+  },
+];
 
 export async function seedLandingLegacy(page: Page, info: TestInfo, pending = false) {
   await prepareReleasedOwner(page, ledger.owner);
@@ -38,9 +47,13 @@ export async function seedLandingLegacy(page: Page, info: TestInfo, pending = fa
   await writerPage.close();
   await reopenAfterLeaderExit(page);
   await expect.poll(() => catalogState(page), { timeout: 60_000 }).toEqual([["clean"]]);
-  expect(await catalogSql(page, `SELECT occurrence_id::text,provenance
-    FROM history_transcript WHERE owner=${literal(ledger.owner)} AND id=${literal(standalone.id)}`))
-    .toEqual([["", "legacy"]]);
+  expect(
+    await catalogSql(
+      page,
+      `SELECT occurrence_id::text,provenance
+    FROM history_transcript WHERE owner=${literal(ledger.owner)} AND id=${literal(standalone.id)}`,
+    ),
+  ).toEqual([["", "legacy"]]);
   return null;
 }
 
@@ -50,35 +63,64 @@ export async function guestOwner(page: Page) {
   return owner;
 }
 
-export const durableLines = (page: Page, owner: string, occurrence: string) => catalogSql(page,
-  `SELECT t.id,s.id,s.text FROM history_transcript t
+export const durableLines = (page: Page, owner: string, occurrence: string) =>
+  catalogSql(
+    page,
+    `SELECT t.id,s.id,s.text FROM history_transcript t
     JOIN history_segment s ON (s.owner,s.entry_id)=(t.owner,t.id)
     WHERE t.owner=${literal(owner)} AND t.occurrence_id=${literal(occurrence)} AND NOT s.gap
-    ORDER BY s.start_ms,s.id`, undefined, true);
+    ORDER BY s.start_ms,s.id`,
+    undefined,
+    true,
+  );
 
 export async function assertUnretained(
-  page: Page, owner: string, words: readonly string[], occurrence: string, info: TestInfo,
+  page: Page,
+  owner: string,
+  words: readonly string[],
+  occurrence: string,
+  info: TestInfo,
 ) {
-  const allForOwner = await catalogSql(page, `SELECT text FROM history_segment WHERE owner=${literal(owner)}`, undefined, true);
+  const allForOwner = await catalogSql(
+    page,
+    `SELECT text FROM history_segment WHERE owner=${literal(owner)}`,
+    undefined,
+    true,
+  );
   const close = await openLegacyObserver(page);
   try {
     const table = await catalogSql(page, "SELECT to_regclass('speech_lines')::text", releasedGroup);
-    const source = table[0]?.[0] ? await catalogSql(page,
-      `SELECT text FROM speech_lines WHERE owner=${literal(owner)}`, releasedGroup, true,
-    ) : [];
+    const source = table[0]?.[0]
+      ? await catalogSql(
+          page,
+          `SELECT text FROM speech_lines WHERE owner=${literal(owner)}`,
+          releasedGroup,
+          true,
+        )
+      : [];
     const leaked = words.some((word) =>
-      [...allForOwner, ...source].some(([text]) => text?.toLowerCase().includes(word.toLowerCase())));
+      [...allForOwner, ...source].some(([text]) =>
+        text?.toLowerCase().includes(word.toLowerCase()),
+      ),
+    );
     if (leaked) await unsafe("an unretained History marker reached a durable store");
     expect(await durableLines(page, owner, occurrence)).toEqual([]);
     await attachJson(info, "h16-cold-retention-control.json", {
-      markerCount: words.length, catalogLines: allForOwner.length, legacyLines: source.length, leaked,
+      markerCount: words.length,
+      catalogLines: allForOwner.length,
+      legacyLines: source.length,
+      leaked,
     });
-  } finally { await close(); }
+  } finally {
+    await close();
+  }
 }
 
 export async function fillFirstBrowsePage(page: Page, owner: string, occurrence: string) {
-  const truth = await catalogSql(page,
-    `SELECT joined_at FROM meeting_session WHERE owner=${literal(owner)} AND id=${literal(occurrence)}`);
+  const truth = await catalogSql(
+    page,
+    `SELECT joined_at FROM meeting_session WHERE owner=${literal(owner)} AND id=${literal(occurrence)}`,
+  );
   const stamp = Number(truth[0]?.[0]);
   expect(Number.isSafeInteger(stamp) && stamp > 0).toBe(true);
   const inserted = Array.from({ length: 51 }, (_, i) => {
@@ -86,8 +128,11 @@ export async function fillFirstBrowsePage(page: Page, owner: string, occurrence:
     return `(${literal(fixtureId(1600 + i))},'km-abc-def','Reference browse row ${i + 1}',
       ${start},${start + 40_000},'left',${literal(owner)},true)`;
   });
-  await catalogSql(page, `INSERT INTO meeting_session
-    (id,room_code,title,joined_at,left_at,end_reason,owner,guest) VALUES ${inserted.join(",")}`);
+  await catalogSql(
+    page,
+    `INSERT INTO meeting_session
+    (id,room_code,title,joined_at,left_at,end_reason,owner,guest) VALUES ${inserted.join(",")}`,
+  );
 }
 
 export async function startLandingRecording(room: Room) {
@@ -103,15 +148,21 @@ export async function startLandingRecording(room: Room) {
   await expect.poll(async () => (await readTaps(host)).recorder.started).toBe(initial + 1);
 }
 
-export const clipIdentity = (page: Page, occurrence: string) => catalogSql(page,
-  `SELECT r.id,r.file_name,r.end_reason FROM recording r
+export const clipIdentity = (page: Page, occurrence: string) =>
+  catalogSql(
+    page,
+    `SELECT r.id,r.file_name,r.end_reason FROM recording r
      JOIN meeting_recording_link l ON r.id=l.recording_id
-     WHERE l.meeting_id=${literal(occurrence)} ORDER BY r.started_at`, undefined, true);
+     WHERE l.meeting_id=${literal(occurrence)} ORDER BY r.started_at`,
+    undefined,
+    true,
+  );
 
 export async function finishLandingRecording(page: Page, occurrence: string, info: TestInfo) {
   await stopRecording(page);
-  await expect.poll(async () =>
-    (await clipIdentity(page, occurrence)).map((row) => row[2])).toEqual(["stopped"]);
+  await expect
+    .poll(async () => (await clipIdentity(page, occurrence)).map((row) => row[2]))
+    .toEqual(["stopped"]);
   const [clip] = await clipIdentity(page, occurrence);
   const file = clip?.[1];
   if (!file) throw blocked("landing clip was never finalized in OPFS");
@@ -123,7 +174,10 @@ export async function finishLandingRecording(page: Page, occurrence: string, inf
 }
 
 export async function checkPhysicalHistory(
-  info: TestInfo, baseURL: string | undefined, room: Room, desktopOccurrence: string,
+  info: TestInfo,
+  baseURL: string | undefined,
+  room: Room,
+  desktopOccurrence: string,
 ) {
   await withPhysicalPhone(info, baseURL, { scenario: "H-16", control: false }, async (device) => {
     device.mark("meeting join");
@@ -134,17 +188,23 @@ export async function checkPhysicalHistory(
       await expect(guest.page.getByRole("button", { name: "Rejoin", exact: true })).toBeVisible();
       device.mark("History");
       await guest.page.goto("/history");
-      const occurrence = guest.page.getByTestId("km-history-entry")
-        .filter({ hasText: room.code }).filter({ visible: true });
+      const occurrence = guest.page
+        .getByTestId("km-history-entry")
+        .filter({ hasText: room.code })
+        .filter({ visible: true });
       await expect(occurrence).toHaveCount(1);
       const handsetOccurrence = await occurrence.getAttribute("data-history-id");
       expect(handsetOccurrence).toBeTruthy();
       expect(handsetOccurrence).not.toBe(desktopOccurrence);
       const phoneOwner = await guestOwner(guest.page);
       expect(phoneOwner).not.toBe(await guestOwner(room.a.page));
-      expect(await catalogSql(guest.page, `SELECT id FROM meeting_session
-        WHERE owner=${literal(phoneOwner)} AND room_code=${literal(room.code)} AND left_at IS NOT NULL`))
-        .toEqual([[handsetOccurrence]]);
+      expect(
+        await catalogSql(
+          guest.page,
+          `SELECT id FROM meeting_session
+        WHERE owner=${literal(phoneOwner)} AND room_code=${literal(room.code)} AND left_at IS NOT NULL`,
+        ),
+      ).toEqual([[handsetOccurrence]]);
       await occurrence.getByTestId("km-history-entry-open").click();
       await expect(guest.page.locator(".hw-entry-heading")).toContainText(room.code);
       await guest.page.getByRole("button", { name: "Back to History", exact: true }).click();
@@ -156,9 +216,17 @@ export async function checkPhysicalHistory(
       await expect(guest.page.locator(".hw-hit")).toHaveCount(0);
       await expect(guest.page.getByTestId(RECORDING.player)).toHaveCount(0);
       await attachJson(info, "h16-physical-history.json", {
-        model: device.model, os: device.os, browser: device.browser, origin: device.baseURL,
-        handsetOccurrence, differentOwner: true, openedAndReturned: true, desktopMarkerAbsent: true,
+        model: device.model,
+        os: device.os,
+        browser: device.browser,
+        origin: device.baseURL,
+        handsetOccurrence,
+        differentOwner: true,
+        openedAndReturned: true,
+        desktopMarkerAbsent: true,
       });
-    } finally { await guest.page.close(); }
+    } finally {
+      await guest.page.close();
+    }
   });
 }

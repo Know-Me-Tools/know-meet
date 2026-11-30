@@ -222,7 +222,7 @@ export async function searchOccurrences(room: SpeechRoom, info: TestInfo) {
   if (normalized?.join(" ") !== "residency matters residency matters")
     throw blocked("ASR fixture did not settle both source phrases in one line");
   const ledger = await fillTimeline(room, 42, "search");
-  const row = box(a).locator('li[data-line-id="' + target.id + '"]');
+  const row = box(a).locator(`li[data-line-id="${target.id}"]`);
   await expect(row).toHaveCount(0);
   const sqlBefore = await completedKmtSearch(a);
   await query(a).fill("ReSiDeNcY");
@@ -255,7 +255,7 @@ export async function searchOccurrences(room: SpeechRoom, info: TestInfo) {
   const reply = exactFinalReply(transport, cue.text, at);
   const alignment = align(await bins(a, at - 250), wav.envelope, wav.onset, false, at);
   if (!reply || !alignment) {
-    await attachJson(info, "reader-cue-" + cue.key + "-unproved.json", {
+    await attachJson(info, `reader-cue-${cue.key}-unproved.json`, {
       cue: cue.key,
       at,
       expected: cue.text,

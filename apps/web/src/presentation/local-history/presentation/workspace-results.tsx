@@ -2,6 +2,7 @@
 import type { GroupKey } from "../application/workspace-model";
 import type { Hit, searchEntries } from "../application/workspace-reading";
 import { Action, Highlight } from "./workspace-controls";
+
 type Props = {
   groups: ReturnType<typeof searchEntries>;
   query: string;
@@ -14,7 +15,7 @@ type Props = {
   open(key: GroupKey, hit: Hit): void;
 };
 export function resultControlId(key: GroupKey, hit: Hit) {
-  return "hw-hit-" + JSON.stringify([key, hit.source, hit.transcriptId, hit.sourceId, hit.offset]);
+  return `hw-hit-${JSON.stringify([key, hit.source, hit.transcriptId, hit.sourceId, hit.offset])}`;
 }
 
 export function WorkspaceResults(p: Props) {
@@ -66,7 +67,7 @@ export function WorkspaceResults(p: Props) {
               >
                 <small>
                   {hit.source}
-                  {hit.meta && " · " + hit.meta}
+                  {hit.meta && ` · ${hit.meta}`}
                 </small>
                 <span>
                   {start > 0 ? "…" : ""}

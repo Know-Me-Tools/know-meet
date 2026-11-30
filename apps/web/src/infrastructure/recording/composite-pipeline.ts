@@ -1,8 +1,6 @@
 // TJ-ARCH-MOB-001 compliant
 import type { RealtimeRoom, RecordingCapturePolicy } from "@know-meet/application";
 import type { MeetingCaptureClock } from "@know-meet/domain";
-import { observeSourceAdmissions } from "./source-admissions";
-import type { MixObservations, MixTap, MixWitness } from "./mix-timing-witness";
 import { createAudioMixer } from "./audio-mixer";
 import { type FrameClock, startFrameClock } from "./frame-clock";
 import { createFrameCompositor, readCompositePalette } from "./frame-compositor";
@@ -12,6 +10,7 @@ import {
   LOCAL_MICROPHONE_KEY,
 } from "./local-microphone";
 import { createMediaBindings } from "./media-bindings";
+import type { MixObservations, MixTap, MixWitness } from "./mix-timing-witness";
 import {
   AUDIO_BITS_PER_SECOND,
   COMPOSITE_FPS,
@@ -21,6 +20,7 @@ import {
   VIDEO_BITS_PER_SECOND,
 } from "./recording-constants";
 import type { ChosenFormat } from "./recording-support";
+import { observeSourceAdmissions } from "./source-admissions";
 import { observeVideoProgress, type VideoProgress } from "./video-progress";
 
 export interface CompositePipelineOptions {

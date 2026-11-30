@@ -1,15 +1,20 @@
 import { createHash } from "node:crypto";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { fixtureId, ledger, quote } from "./history-catalog-fixture.ts";
+import { catalogFileSizes, observeDestinationQuota } from "./history-catalog-quota.ts";
 import {
   installReleasedWriter,
-  prepareReleasedOwner,
   type LegacyEntry,
   type LegacyLine,
+  prepareReleasedOwner,
 } from "./history-catalog-released.ts";
-import { catalogFileSizes, observeDestinationQuota } from "./history-catalog-quota.ts";
 import { catalogSql, historySql, openStoreObserver, releasedGroup } from "./history-catalog-sql.ts";
-import { awaitDurableStage, fullImportRows, observeDurableStage, witnessReleasedWrite } from "./history-catalog-stage.ts";
+import {
+  awaitDurableStage,
+  fullImportRows,
+  observeDurableStage,
+  witnessReleasedWrite,
+} from "./history-catalog-stage.ts";
 import { withStorageProfile } from "./history-catalog-storage.ts";
 import { historyEvidenceOrigin } from "./history-evidence-origin.ts";
 import { blocked } from "./release-env.ts";
@@ -20,7 +25,10 @@ const destination = "know-meet-history";
 const aliquots = [1 / 8, 1 / 4, 1 / 2] as const;
 const savedAt = new Date(Date.UTC(2024, 5, 1, 12)).toISOString();
 const legacyEntry = (id: number, label: string): LegacyEntry => ({
-  id: fixtureId(id), label, savedAt, incomplete: true,
+  id: fixtureId(id),
+  label,
+  savedAt,
+  incomplete: true,
 });
 const revision = legacyEntry(280, "Original words");
 const removal = legacyEntry(281, "Legacy deletion target");
@@ -29,9 +37,16 @@ const growth = legacyEntry(283, "Legacy migration volume");
 const beforeMarker = "headroombefore";
 const afterMarker = "headroomrevised";
 const removedMarker = "headroomremoved";
-const lines = (text: string): LegacyLine[] => [{
-  id: 31, startMs: 1015, endMs: 2017, speaker: "Ada", text, gap: false,
-}];
+const lines = (text: string): LegacyLine[] => [
+  {
+    id: 31,
+    startMs: 1015,
+    endMs: 2017,
+    speaker: "Ada",
+    text,
+    gap: false,
+  },
+];
 
 function frozenGrowth(): LegacyLine[] {
   return Array.from({ length: 2400 }, (_, index) => ({
@@ -47,48 +62,75 @@ function frozenGrowth(): LegacyLine[] {
 }
 
 function originalRows(page: Page, owner: string, id: string) {
-  return catalogSql(page,
+  return catalogSql(
+    page,
     `SELECT id,start_ms,end_ms,speaker,text,gap FROM speech_lines
       WHERE owner=${quote(owner)} AND entry=${quote(id)} ORDER BY id`,
-    releasedGroup, true,
+    releasedGroup,
+    true,
   );
 }
 function sourceState(page: Page) {
-  return catalogSql(page,
+  return catalogSql(
+    page,
     `SELECT owner FROM history_legacy_fence WHERE owner=${quote(ledger.owner)}`,
-    releasedGroup, true,
+    releasedGroup,
+    true,
   );
 }
 
 function headers(page: Page, owner: string) {
-  return catalogSql(page,
+  return catalogSql(
+    page,
     `SELECT id,label,saved_at,incomplete FROM speech_entries WHERE owner=${quote(owner)} ORDER BY id`,
-    releasedGroup, true,
+    releasedGroup,
+    true,
   );
 }
 
 const expectedHeader = (entry: LegacyEntry) => [entry.id, entry.label, entry.savedAt, "t"];
-const expectedLines = (records: readonly LegacyLine[]) => records.map((line) => [
-  String(line.id), String(line.startMs), String(line.endMs), line.speaker, line.text, line.gap ? "t" : "f",
-]);
+const expectedLines = (records: readonly LegacyLine[]) =>
+  records.map((line) => [
+    String(line.id),
+    String(line.startMs),
+    String(line.endMs),
+    line.speaker,
+    line.text,
+    line.gap ? "t" : "f",
+  ]);
 
 async function openHeadroomAnchor(page: Page) {
   const url = new URL("/__history_fixture__/headroom-anchor", historyEvidenceOrigin()).href;
-  await page.route(url, (route) => route.fulfill({
-    contentType: "text/html", body: "<!doctype html><title>Native headroom observer</title>",
-    headers: { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" },
-  }), { times: 1 });
+  await page.route(
+    url,
+    (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: "<!doctype html><title>Native headroom observer</title>",
+        headers: {
+          "Cross-Origin-Opener-Policy": "same-origin",
+          "Cross-Origin-Embedder-Policy": "require-corp",
+        },
+      }),
+    { times: 1 },
+  );
   await page.goto(url);
-  expect(await page.evaluate(() => localStorage.getItem("km-transcript-local-guest-v1"))).toBe(ledger.owner);
+  expect(await page.evaluate(() => localStorage.getItem("km-transcript-local-guest-v1"))).toBe(
+    ledger.owner,
+  );
 }
 
 function storageLeaders(page: Page) {
   return page.evaluate(async () => {
     const { held } = await navigator.locks.query();
-    return (held ?? []).map(({ name }) => name).filter((name) =>
-      name === "pglite-election-lock:know-meet-local-transcripts-v1" ||
-      name === "pglite-election-lock:know-meet-history",
-    ).sort();
+    return (held ?? [])
+      .map(({ name }) => name)
+      .filter(
+        (name) =>
+          name === "pglite-election-lock:know-meet-local-transcripts-v1" ||
+          name === "pglite-election-lock:know-meet-history",
+      )
+      .sort();
   });
 }
 
@@ -101,7 +143,11 @@ async function find(page: Page, marker: string) {
   return results;
 }
 
-export async function witnessNativeHeadroom(baseURL: string, info: TestInfo, mode: "full" | "calibration-only" = "full") {
+export async function witnessNativeHeadroom(
+  baseURL: string,
+  info: TestInfo,
+  mode: "full" | "calibration-only" = "full",
+) {
   const volume = frozenGrowth();
   const payload = JSON.stringify(volume);
   const bytes = Buffer.byteLength(payload);
@@ -114,7 +160,7 @@ export async function witnessNativeHeadroom(baseURL: string, info: TestInfo, mod
   for (const fraction of aliquots) {
     const qualified = await withStorageProfile(baseURL, async (initial, reopen) => {
       const origin = historyEvidenceOrigin();
-      const label = "headroom-" + fraction;
+      const label = `headroom-${fraction}`;
       await prepareReleasedOwner(initial, ledger.owner);
       const seedRelease = await installReleasedWriter(initial.context());
       const seedWriter = await initial.context().newPage();
@@ -125,7 +171,7 @@ export async function witnessNativeHeadroom(baseURL: string, info: TestInfo, mod
       const initialCandidate = await initial.context().newPage();
       await observeDurableStage(initialCandidate);
       await initialCandidate.goto("/history");
-      const staged = await awaitDurableStage(initialCandidate, info, label + "-baseline");
+      const staged = await awaitDurableStage(initialCandidate, info, `${label}-baseline`);
       await initialCandidate.close();
       await seed.save(ledger.owner, growth, volume);
       expect(await seed.readLines(ledger.owner, growth.id)).toEqual(volume);
@@ -152,14 +198,14 @@ export async function witnessNativeHeadroom(baseURL: string, info: TestInfo, mod
         try {
           expect(await old.readLines(ledger.owner, growth.id)).toEqual(volume);
         } catch (error) {
-          await info.attach(label + "-legacy-source-unqualified", {
+          await info.attach(`${label}-legacy-source-unqualified`, {
             body: JSON.stringify({ warmUsage, failure: String(error) }),
             contentType: "application/json",
           });
           return false;
         }
         const mounted = await storageLeaders(anchor);
-        expect(mounted).toEqual(["pglite-election-lock:" + releasedGroup]);
+        expect(mounted).toEqual([`pglite-election-lock:${releasedGroup}`]);
         const usage = await cdp.send("Storage.getUsageAndQuota", { origin });
         expect(usage.overrideActive).toBe(false);
         const allowance = Math.floor(bytes * fraction);
@@ -172,28 +218,41 @@ export async function witnessNativeHeadroom(baseURL: string, info: TestInfo, mod
         // The cold destination starts only after Chromium confirms the cap.
         const capped = await storageLeaders(anchor);
         expect(capped).toEqual(mounted);
-        await info.attach(label + "-source-before-cap", {
+        await info.attach(`${label}-source-before-cap`, {
           body: JSON.stringify({ mounted, capped, released: release.identity, usage, applied }),
           contentType: "application/json",
         });
         const nativeQuota = await observeDestinationQuota(candidate, baseline, {
-          owner: ledger.owner, entry: growth.id,
+          owner: ledger.owner,
+          entry: growth.id,
         });
         observer = nativeQuota;
         await candidate.goto("/history");
         const observeRefusal = async () => {
           const native = await nativeQuota.receipt();
-          return native.observed.find((write) => write.database === native.database &&
-            write.error === "QuotaExceededError" && write.growthBytes > allowance &&
-            native.demandCalls.some(({ at }) => at <= write.at));
+          return native.observed.find(
+            (write) =>
+              write.database === native.database &&
+              write.error === "QuotaExceededError" &&
+              write.growthBytes > allowance &&
+              native.demandCalls.some(({ at }) => at <= write.at),
+          );
         };
         try {
-          await expect.poll(observeRefusal, {
-            timeout: 25_000,
-          }).toBeDefined();
+          await expect
+            .poll(observeRefusal, {
+              timeout: 25_000,
+            })
+            .toBeDefined();
         } catch {
-          await info.attach(label + "-unqualified", {
-            body: JSON.stringify({ warmUsage, usage, applied, allowance, native: await nativeQuota.receipt() }),
+          await info.attach(`${label}-unqualified`, {
+            body: JSON.stringify({
+              warmUsage,
+              usage,
+              applied,
+              allowance,
+              native: await nativeQuota.receipt(),
+            }),
             contentType: "application/json",
           });
           return false;
@@ -209,29 +268,46 @@ export async function witnessNativeHeadroom(baseURL: string, info: TestInfo, mod
         const calibration = legacyEntry(284, "Legacy headroom calibration");
         let calibrationWrite: Awaited<ReturnType<typeof witnessReleasedWrite>>;
         try {
-          calibrationWrite = await witnessReleasedWrite(writer, "update", ledger.owner, calibration.id,
-            () => old.save(ledger.owner, calibration, lines("headroomcalibration")));
+          calibrationWrite = await witnessReleasedWrite(
+            writer,
+            "update",
+            ledger.owner,
+            calibration.id,
+            () => old.save(ledger.owner, calibration, lines("headroomcalibration")),
+          );
         } catch (error) {
-          await info.attach(label + "-legacy-capacity-refused", {
+          await info.attach(`${label}-legacy-capacity-refused`, {
             body: JSON.stringify({ usage, applied, native, failure: String(error) }),
             contentType: "application/json",
           });
           return false;
         }
-        expect(await originalRows(writer, ledger.owner, calibration.id)).toEqual(expectedLines(lines("headroomcalibration")));
+        expect(await originalRows(writer, ledger.owner, calibration.id)).toEqual(
+          expectedLines(lines("headroomcalibration")),
+        );
         expect(calibrationWrite.committedAt).toBeGreaterThanOrEqual(refusal.at);
         expect(calibrationWrite.flushedAt).toBeGreaterThanOrEqual(calibrationWrite.committedAt);
         if (mode === "calibration-only") {
           const effective = await cdp.send("Storage.getUsageAndQuota", { origin });
           expect(effective.overrideActive).toBe(true);
           expect(effective.quota).toBe(quotaSize);
-          await info.attach(label + "-native-calibration", {
-            body: JSON.stringify({ seedSha256, mounted, capped, applied, effective, refusal, calibrationWrite }),
+          await info.attach(`${label}-native-calibration`, {
+            body: JSON.stringify({
+              seedSha256,
+              mounted,
+              capped,
+              applied,
+              effective,
+              refusal,
+              calibrationWrite,
+            }),
             contentType: "application/json",
           });
           return true;
         }
-        await expect(candidate.getByRole("status").filter({ hasText: /Migration paused|older transcripts/i })).toBeVisible();
+        await expect(
+          candidate.getByRole("status").filter({ hasText: /Migration paused|older transcripts/i }),
+        ).toBeVisible();
         await writer.getByRole("button", { name: "Open local transcripts", exact: true }).click();
         const original = writer.getByRole("listitem").filter({ hasText: revision.label });
         await original.getByRole("button", { name: "Open transcript", exact: true }).click();
@@ -242,15 +318,28 @@ export async function witnessNativeHeadroom(baseURL: string, info: TestInfo, mod
         let update: Awaited<ReturnType<typeof witnessReleasedWrite>> | undefined;
         let deletion: Awaited<ReturnType<typeof witnessReleasedWrite>>;
         try {
-          update = await witnessReleasedWrite(writer, "update", ledger.owner, revision.id,
-            () => old.save(ledger.owner, revision, lines(afterMarker)));
-          expect(await originalRows(writer, ledger.owner, revision.id)).toEqual(expectedLines(lines(afterMarker)));
-          deletion = await witnessReleasedWrite(writer, "delete", ledger.owner, removal.id, async () => {
-            await toRemove.getByRole("button", { name: "Delete transcript", exact: true }).click();
-            await toRemove.getByRole("button", { name: "Delete from this browser", exact: true }).click();
-          });
+          update = await witnessReleasedWrite(writer, "update", ledger.owner, revision.id, () =>
+            old.save(ledger.owner, revision, lines(afterMarker)),
+          );
+          expect(await originalRows(writer, ledger.owner, revision.id)).toEqual(
+            expectedLines(lines(afterMarker)),
+          );
+          deletion = await witnessReleasedWrite(
+            writer,
+            "delete",
+            ledger.owner,
+            removal.id,
+            async () => {
+              await toRemove
+                .getByRole("button", { name: "Delete transcript", exact: true })
+                .click();
+              await toRemove
+                .getByRole("button", { name: "Delete from this browser", exact: true })
+                .click();
+            },
+          );
         } catch (error) {
-          await info.attach(label + "-legacy-mutation-unqualified", {
+          await info.attach(`${label}-legacy-mutation-unqualified`, {
             body: JSON.stringify({ applied, native, refusal, update, failure: String(error) }),
             contentType: "application/json",
           });
@@ -266,60 +355,106 @@ export async function witnessNativeHeadroom(baseURL: string, info: TestInfo, mod
         const effective = await cdp.send("Storage.getUsageAndQuota", { origin });
         expect(effective.overrideActive).toBe(true);
         expect(effective.quota).toBe(quotaSize);
-        expect(refusal.growthBytes).toBeGreaterThan(quotaSize - Math.max(warmUsage.usage, effective.usage));
+        expect(refusal.growthBytes).toBeGreaterThan(
+          quotaSize - Math.max(warmUsage.usage, effective.usage),
+        );
 
         await writer.close();
         await candidate.close();
         await nativeQuota.close();
         observer = undefined;
-        await expect.poll(() => anchor.evaluate(async () =>
-          (await navigator.locks.query()).held?.filter(({ name }) =>
-            name === "pglite-election-lock:know-meet-local-transcripts-v1" ||
-            name === "pglite-election-lock:know-meet-history",
-          ) ?? [],
-        ), { timeout: 30_000 }).toEqual([]);
+        await expect
+          .poll(
+            () =>
+              anchor.evaluate(
+                async () =>
+                  (await navigator.locks.query()).held?.filter(
+                    ({ name }) =>
+                      name === "pglite-election-lock:know-meet-local-transcripts-v1" ||
+                      name === "pglite-election-lock:know-meet-history",
+                  ) ?? [],
+              ),
+            { timeout: 30_000 },
+          )
+          .toEqual([]);
         const closeSource = await openStoreObserver(anchor, releasedGroup);
         try {
-          expect(await headers(anchor, ledger.owner)).toEqual([revision, growth, calibration].map(expectedHeader));
+          expect(await headers(anchor, ledger.owner)).toEqual(
+            [revision, growth, calibration].map(expectedHeader),
+          );
           expect(await headers(anchor, ledger.otherOwner)).toEqual([expectedHeader(foreign)]);
-          expect(await originalRows(anchor, ledger.owner, revision.id)).toEqual(expectedLines(lines(afterMarker)));
+          expect(await originalRows(anchor, ledger.owner, revision.id)).toEqual(
+            expectedLines(lines(afterMarker)),
+          );
           expect(await originalRows(anchor, ledger.owner, removal.id)).toEqual([]);
-          expect(await originalRows(anchor, ledger.otherOwner, foreign.id)).toEqual(expectedLines(lines("headroomforeign")));
-          expect(await originalRows(anchor, ledger.owner, calibration.id)).toEqual(expectedLines(lines("headroomcalibration")));
-          expect(await originalRows(anchor, ledger.owner, growth.id)).toEqual(expectedLines(volume));
+          expect(await originalRows(anchor, ledger.otherOwner, foreign.id)).toEqual(
+            expectedLines(lines("headroomforeign")),
+          );
+          expect(await originalRows(anchor, ledger.owner, calibration.id)).toEqual(
+            expectedLines(lines("headroomcalibration")),
+          );
+          expect(await originalRows(anchor, ledger.owner, growth.id)).toEqual(
+            expectedLines(volume),
+          );
           expect(await sourceState(anchor)).toEqual([]);
-        } finally { await closeSource(); }
+        } finally {
+          await closeSource();
+        }
         const closeDestination = await openStoreObserver(anchor, destination);
         let journal: string[][];
         try {
-          journal = await historySql(anchor,
-            `SELECT state,staged_boot FROM history_import WHERE owner=${quote(ledger.owner)}`);
+          journal = await historySql(
+            anchor,
+            `SELECT state,staged_boot FROM history_import WHERE owner=${quote(ledger.owner)}`,
+          );
           expect(journal).toEqual([["staged", staged.journal.stagedBoot]]);
           expect(await fullImportRows(anchor, "catalog")).toEqual(staged.source);
-        } finally { await closeDestination(); }
+        } finally {
+          await closeDestination();
+        }
 
         const cold = await context.newPage();
         try {
           await cold.goto("/history");
-          await expect(cold.getByRole("status").filter({ hasText: /Migration paused|older transcripts/i })).toBeVisible();
+          await expect(
+            cold.getByRole("status").filter({ hasText: /Migration paused|older transcripts/i }),
+          ).toBeVisible();
           const current = await find(cold, afterMarker);
           const hit = current.getByRole("button", { name: new RegExp(afterMarker) });
           await expect(hit).toHaveCount(1);
           await hit.click();
-          expect(decodeURIComponent(new URL(cold.url()).hash)).toContain("transcript:" + revision.id + "/transcript/");
+          expect(decodeURIComponent(new URL(cold.url()).hash)).toContain(
+            `transcript:${revision.id}/transcript/`,
+          );
           for (const stale of [beforeMarker, removedMarker, "headroomforeign"]) {
             const results = await find(cold, stale);
-            await expect(results.getByRole("heading", { name: "No matches in available History" })).toBeVisible();
+            await expect(
+              results.getByRole("heading", { name: "No matches in available History" }),
+            ).toBeVisible();
             await expect(results.locator(".hw-hit")).toHaveCount(0);
           }
         } finally {
           await cold.close();
         }
-        await info.attach(label + "-native-continuity", {
+        await info.attach(`${label}-native-continuity`, {
           body: JSON.stringify({
-            seedSha256, warmUsage, usage, applied, effective, release: release.identity, native, refusal,
-            mounted, capped, calibrationWrite, update, deletion, journal, sourceFence: false,
-            independentlyReopened: true, otherOwnerRetained: true,
+            seedSha256,
+            warmUsage,
+            usage,
+            applied,
+            effective,
+            release: release.identity,
+            native,
+            refusal,
+            mounted,
+            capped,
+            calibrationWrite,
+            update,
+            deletion,
+            journal,
+            sourceFence: false,
+            independentlyReopened: true,
+            otherOwnerRetained: true,
           }),
           contentType: "application/json",
         });
@@ -332,13 +467,19 @@ export async function witnessNativeHeadroom(baseURL: string, info: TestInfo, mod
           try {
             if (faultSet) {
               await cdp.send("Storage.overrideQuotaForOrigin", { origin });
-              expect((await cdp.send("Storage.getUsageAndQuota", { origin })).overrideActive).toBe(false);
+              expect((await cdp.send("Storage.getUsageAndQuota", { origin })).overrideActive).toBe(
+                false,
+              );
             }
-          } finally { await cdp.detach(); }
+          } finally {
+            await cdp.detach();
+          }
         }
       }
     });
     if (qualified) return;
   }
-  throw blocked("no frozen native quota capacity isolated a refused destination from a writable released source");
+  throw blocked(
+    "no frozen native quota capacity isolated a refused destination from a writable released source",
+  );
 }
