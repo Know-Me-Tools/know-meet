@@ -1,0 +1,374 @@
+@import "./workspace-sidebar.css";
+@import "./workspace-reader.css";
+.hw-dialog {
+  color: var(--fg);
+}
+.hw-dialog [data-slot="dialog-body"] {
+  display: grid;
+  align-content: start;
+  gap: var(--s4);
+}
+.hw-dialog.hw-drawer {
+  inset: 0 0 0 auto;
+  translate: none;
+  transform: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(100vw, var(--size-sheet-w));
+  border-radius: 0;
+  align-content: start;
+}
+.hw-storage-usage {
+  background: var(--bg);
+}
+.hw-storage-usage h2 {
+  font-size: var(--text-2xl);
+}
+.hw-danger {
+  background: var(--red-soft);
+}
+.hw-toast {
+  position: fixed;
+  bottom: calc(var(--km-bottom-bar-h, 0px) + var(--s4));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-sheet);
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: max-content;
+  max-width: 95vw;
+  background: var(--action);
+  color: var(--on-action);
+  padding: var(--s2) var(--s4);
+  border-radius: var(--radius-10);
+}
+.hw-rename {
+  display: grid;
+  gap: var(--s2);
+  margin: var(--s3) 0;
+}
+.hw-root :where(button, a, input, select, [tabindex]):focus-visible,
+.hw-dialog :where(button, a, input, select, [tabindex]):focus-visible,
+.hw-side-dialog :where(input, button):focus-visible {
+  background: var(--focus);
+  color: var(--on-focus);
+  outline: none;
+  box-shadow: none;
+}
+.hw-root [hidden] {
+  display: none;
+}
+/* The portal is mounted by document.body, so these offsets mirror the
+   frame tokens instead of relying on variables scoped inside .km-app. */
+.hw-side-dialog {
+  --hw-drawer-left: calc(var(--spacing-size-nav-rail-w) + env(safe-area-inset-left));
+  --hw-drawer-top: calc(var(--spacing-header-h) + env(safe-area-inset-top));
+  position: fixed;
+  z-index: var(--z-sheet);
+  inset: var(--hw-drawer-top) auto 0 var(--hw-drawer-left);
+  width: min(320px, calc(100% - var(--hw-drawer-left)));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--fg);
+  background: var(--surface);
+  transition: translate var(--dur-panel) var(--ease-out);
+}
+:root:has(.km-app[data-tauri]) .hw-side-dialog {
+  --hw-drawer-top: calc(
+    var(--spacing-header-h) + var(--spacing-size-control-h-sm) + env(safe-area-inset-top)
+  );
+}
+.hw-side-dialog:is([data-starting-style], [data-ending-style]) {
+  translate: -100% 0;
+}
+.hw-side-dialog[data-ending-style] {
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-in);
+}
+.hw-side-dialog .hw-sidebar {
+  flex: 1;
+}
+.hw-list-scroll > .hw-results {
+  padding: var(--s2);
+}
+.hw-list-scroll > .hw-results h2 {
+  padding-block-start: 0;
+}
+@media (min-width: 600px) and (max-width: 1023px) {
+  .hw-root,
+  .hw-root[data-collapsed="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hw-root:not([data-view="meeting"]):not(:has(.hw-main [role="alert"])) > .hw-main {
+    display: none;
+  }
+  .hw-page,
+  .hw-results,
+  .hw-meeting-head,
+  .hw-reader-tools {
+    padding-inline: var(--s5);
+  }
+  .hw-sections {
+    padding-inline: var(--s5);
+  }
+}
+@media (max-width: 599px) {
+  .hw-root,
+  .hw-root[data-collapsed="true"] {
+    display: block;
+    height: calc(100dvh - var(--hw-header) - var(--km-bar-h));
+  }
+  .hw-root[data-view="meeting"] {
+    height: calc(100dvh - var(--hw-header));
+  }
+  .km-framed:has(.hw-root[data-view="meeting"]) .km-main {
+    padding-bottom: 0;
+  }
+  .km-framed:has(.hw-root[data-view="meeting"]) .km-nav {
+    display: none;
+  }
+  .hw-sidebar,
+  .hw-main {
+    height: 100%;
+  }
+  .hw-root:not([data-view="meeting"]) .hw-main,
+  .hw-tabs,
+  .hw-side-head .hw-toggle,
+  .hw-root[data-collapsed="true"] .hw-side-rail {
+    display: none;
+  }
+  .hw-root:not([data-view="meeting"]):has(.hw-main [role="alert"]) .hw-main {
+    display: block;
+    height: auto;
+  }
+  .hw-root:not([data-view="meeting"]):has(.hw-main [role="alert"]) > .hw-sidebar {
+    height: auto;
+  }
+  .hw-root[data-collapsed="true"] .hw-side-full {
+    display: flex;
+  }
+  .hw-root[data-collapsed="true"] .hw-side-head h1,
+  .hw-root[data-collapsed="true"] .hw-side-head .hw-history-label {
+    display: block;
+  }
+  .hw-side-head,
+  .hw-chips,
+  .hw-searchbox,
+  .hw-row {
+    padding-inline: var(--s3);
+  }
+  .hw-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .hw-searchbox {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    margin: 0;
+  }
+  .hw-searchbox label {
+    grid-column: 1 / -1;
+  }
+  .hw-phone-submit,
+  .hw-swipe-delete {
+    display: block;
+    padding: var(--s2);
+    border-radius: var(--radius-8);
+    background: var(--action);
+    color: var(--on-action);
+  }
+  .hw-swipe-delete {
+    background: var(--danger-btn);
+    color: var(--on-danger);
+    margin-inline-start: auto;
+  }
+  .hw-mobile-nav,
+  .hw-phone-search {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    padding: var(--s2) var(--s4);
+  }
+  .hw-mobile-nav .hw-medium-menu,
+  .hw-welcome,
+  .hw-wide-only,
+  .hw-speaker-select,
+  .hw-inline-rename {
+    display: none;
+  }
+  .hw-phone-only {
+    display: inline-flex;
+  }
+  .hw-phone-back svg {
+    rotate: 180deg;
+  }
+  .hw-phone-search input {
+    flex: 1;
+    width: 0;
+  }
+  .hw-page,
+  .hw-results,
+  .hw-meeting-head,
+  .hw-reader-tools,
+  .hw-empty {
+    padding: var(--s4);
+  }
+  .hw-overview {
+    gap: var(--s6);
+  }
+  .hw-sections {
+    padding-inline: var(--s2);
+    scroll-padding: var(--s2);
+  }
+  .hw-source-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hw-source-cards > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .hw-find {
+    position: fixed;
+    z-index: var(--z-appbar);
+    inset: auto 0 0;
+    background: var(--bg-2);
+    padding: var(--s2) var(--s3) max(var(--s2), env(safe-area-inset-bottom));
+  }
+  .hw-transcript .hw-page {
+    padding-bottom: calc(var(--s8) + var(--s6));
+  }
+  .hw-dialog.hw-sheet,
+  .hw-dialog.hw-drawer {
+    inset: auto 0 0;
+    translate: none;
+    transform: none;
+    width: 100%;
+    max-height: 90dvh;
+    height: auto;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-bottom: max(var(--s4), env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hw-root,
+  .hw-root *,
+  .hw-dialog,
+  .hw-dialog *,
+  .hw-side-dialog {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.hw-rail-entry {
+  position: relative;
+  justify-content: center;
+  min-width: var(--size-target);
+  min-height: var(--size-target);
+}
+.hw-rail-entry:is(:hover, :focus-visible)::after {
+  content: attr(data-label);
+  position: fixed;
+  z-index: var(--z-sheet);
+  left: 72px;
+  max-width: var(--size-tooltip-max-w);
+  background: var(--action);
+  color: var(--on-action);
+  text-align: start;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--radius-5);
+}
+.hw-tab-pair[data-active="true"],
+.hw-tab[aria-current="page"] {
+  background: var(--selected);
+  color: var(--on-selected);
+  box-shadow: none;
+}
+@media (max-width: 599px) {
+  .hw-root :where(button, a, select),
+  .hw-dialog :where(button, a, select) {
+    min-height: var(--size-target);
+  }
+  .hw-root .hw-row {
+    min-height: 72px;
+  }
+  .hw-root .hw-find button {
+    min-width: var(--size-target);
+  }
+}
+.hw-chips button:not([aria-pressed="true"]),
+.hw-rail-entry:not([aria-current="page"]) {
+  background: var(--control);
+  color: var(--on-control);
+}
+.hw-search-input:focus-within,
+.hw-find > div:focus-within {
+  background: var(--focus);
+  color: var(--on-focus);
+}
+.hw-search-input:focus-within input::placeholder,
+.hw-find > div:focus-within input::placeholder {
+  color: var(--focus-placeholder);
+}
+
+.hw-side-dialog input {
+  min-width: 0;
+  min-height: var(--size-target);
+  border: 0;
+  outline: none;
+}
+.hw-side-dialog .hw-search-input button {
+  min-height: var(--size-target-min);
+}
+.hw-side-dialog .hw-search-input input:focus-visible {
+  background: var(--focus);
+  color: var(--on-focus);
+}
+.hw-dialog :where(button[data-slot="button"]):disabled {
+  cursor: default;
+}
+
+/* History list buttons use a contrasting fill in both the inline list and its drawer. */
+.hw-sidebar .hw-toggle,
+.hw-sidebar .hw-storage-card,
+.hw-sidebar .hw-row:not([aria-current="page"]):hover {
+  background: var(--control);
+  color: var(--on-control);
+}
+.hw-row .hw-row-meta,
+.hw-storage-card small {
+  color: inherit;
+}
+.hw-sidebar :is(.hw-toggle,.hw-row,.hw-storage-card):focus-visible {
+  background: var(--focus);
+  color: var(--on-focus);
+}
+@media (max-width: 599px) {
+  .hw-main, .hw-sections { background: var(--bg); }
+  .hw-mobile-nav { justify-content: space-between; }
+  .hw-mobile-nav, .hw-meeting-head { padding-block: var(--s1); }
+  .hw-title-line .hw-entry-heading { font-size: var(--text-xl); font-weight: 600; }
+  .hw-metadata { gap: var(--s1) var(--s2); margin-block: var(--s2); }
+  .hw-sections { gap: 0; padding-inline: var(--s1); }
+  .hw-sections button { padding-inline: var(--s1); flex: 1; justify-content: center; font-size: var(--text-sm); }
+  .hw-sections button .hw-icon { display: none; }
+  .hw-sidebar .hw-chips button { min-height: var(--size-target); }
+  .hw-turn { grid-template-columns: var(--size-target) minmax(0, 1fr); gap: var(--s2); }
+  /* The shared popup centers via Tailwind's individual translate axes.
+     Reset the inputs too, since bundling can fold translate into transform. */
+  [data-slot].hw-dialog:is(.hw-sheet,.hw-drawer) {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    --tw-translate-x: 0px;
+    --tw-translate-y: 0px;
+    transform: none !important;
+    max-width: 100%;
+    overflow: auto;
+  }
+}

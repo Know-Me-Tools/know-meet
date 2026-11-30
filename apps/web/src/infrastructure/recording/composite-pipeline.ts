@@ -1,5 +1,8 @@
 // TJ-ARCH-MOB-001 compliant
 import type { RealtimeRoom, RecordingCapturePolicy } from "@know-meet/application";
+import type { MeetingCaptureClock } from "@know-meet/domain";
+import { observeSourceAdmissions } from "./source-admissions";
+import type { MixObservations, MixTap, MixWitness } from "./mix-timing-witness";
 import { createAudioMixer } from "./audio-mixer";
 import { type FrameClock, startFrameClock } from "./frame-clock";
 import { createFrameCompositor, readCompositePalette } from "./frame-compositor";
@@ -21,12 +24,15 @@ import type { ChosenFormat } from "./recording-support";
 import { observeVideoProgress, type VideoProgress } from "./video-progress";
 
 export interface CompositePipelineOptions {
+  readonly clock: MeetingCaptureClock | null;
   readonly room: RealtimeRoom;
   readonly capture: RecordingCapturePolicy | undefined;
   readonly format: ChosenFormat;
   readonly captureMicrophone: CaptureMicrophone;
   readonly onChunk: (chunk: Blob) => void;
-  readonly onError: () => void;
+  readonly onError: (
+    stage: "encoder-error" | "unexpected-stop" | "drain-timeout" | "stop-error",
+  ) => void;
 }
 
 export interface CompositePipeline {
@@ -36,6 +42,7 @@ export interface CompositePipeline {
   startEncoder(): Promise<boolean>;
   /** Attach live room sources after the start announcement succeeds. */
   startCapture(): void;
+  observations(): MixObservations | null;
   /** Cuts all live inputs in this call. The promise waits only for previously admitted output. */
   finish(): Promise<void>;
   /** Source times retained for checking expected visual change during finalization. */
@@ -59,7 +66,16 @@ export function createCompositePipeline(options: CompositePipelineOptions): Comp
     room,
     capture && ((identity, admission) => capture.allows(identity, admission)),
   );
-  const mixer = createAudioMixer();
+  const admissions = options.clock ? observeSourceAdmissions(options.clock.originMs) : null;
+  const mixer = createAudioMixer(admissions?.set);
+  let connectedThroughCapture = true;
+  let tap: MixTap | null = null;
+  let encoderStartMs = 0;
+  let admittedMs = 0;
+  let cutoffMs = 0;
+  let continuous = false;
+  const witnesses: MixWitness[] = [];
+  const landmarks: MixWitness[] = [];
   const microphone = createLocalMicrophoneFeed(mixer, options.captureMicrophone);
 
   let videoTracks: MediaStreamTrack[] = [];
@@ -108,7 +124,7 @@ export function createCompositePipeline(options: CompositePipelineOptions): Comp
       if (media.medium !== "audio") continue;
       keys.add(media.key);
       const source = media.element.srcObject;
-      mixer.setSource(media.key, source instanceof MediaStream ? source : null, 1);
+      mixer.setSource(media.key, source instanceof MediaStream ? source : null, 1, media.sourceKey);
     }
     mixer.keepOnly(keys);
   };
@@ -122,6 +138,7 @@ export function createCompositePipeline(options: CompositePipelineOptions): Comp
   const syncRoom = (): void => {
     if (ended || capture?.signal.aborted) return;
     const snapshot = room.getSnapshot();
+    if (snapshot.connection.status !== "connected") connectedThroughCapture = false;
     bindings.sync(snapshot);
     const local = snapshot.local;
     void microphone.sync(snapshot, local !== null && (capture?.allows(local.identity) ?? true));
@@ -129,11 +146,44 @@ export function createCompositePipeline(options: CompositePipelineOptions): Comp
     drawCapture();
   };
 
+  const retainWitness = (list: MixWitness[], witness: MixWitness | null): void => {
+    if (!witness || witness.meetingStartMs < admittedMs) return;
+    const previous = list.at(-1);
+    if (previous && witness.meetingStartMs - previous.meetingStartMs < 120) {
+      if (
+        witness.meetingStartMs >= previous.meetingStartMs &&
+        (witness.transitionStrength ?? 0) > (previous.transitionStrength ?? 0)
+      ) {
+        list[list.length - 1] = witness;
+      }
+      return;
+    }
+    list.push(witness);
+    if (list.length <= 12) return;
+    // Keep independent, distributed anchors for each set of observations.
+    let closest = 1;
+    let smallestGap = Infinity;
+    for (let i = 1; i < list.length - 1; i++) {
+      const left = list[i - 1];
+      const right = list[i + 1];
+      if (left && right && right.meetingStartMs - left.meetingStartMs < smallestGap) {
+        smallestGap = right.meetingStartMs - left.meetingStartMs;
+        closest = i;
+      }
+    }
+    list.splice(closest, 1);
+  };
+
   const drawFrame = (): void => {
     if (ended || capture?.signal.aborted) return;
     if (captureStartedAt === undefined) {
       compositor.draw([]);
       return;
+    }
+    const sample = tap?.sample();
+    if (sample) {
+      retainWitness(witnesses, sample.latest);
+      retainWitness(landmarks, sample.landmark);
     }
     frames += 1;
     if (frames % AUDIO_SYNC_FRAMES === 0) syncAudio();
@@ -150,7 +200,7 @@ export function createCompositePipeline(options: CompositePipelineOptions): Comp
   });
   recorder.addEventListener("error", () => {
     settleStart(false);
-    options.onError();
+    options.onError("encoder-error");
   });
   recorder.addEventListener(
     "stop",
@@ -159,7 +209,7 @@ export function createCompositePipeline(options: CompositePipelineOptions): Comp
       outputClosed = true;
       clearTimeout(drainTimer);
       resolveDrained();
-      if (!ended) options.onError();
+      if (!ended) options.onError("unexpected-stop");
     },
     { once: true },
   );
@@ -177,6 +227,7 @@ export function createCompositePipeline(options: CompositePipelineOptions): Comp
     },
     startEncoder: () => {
       if (ended || capture?.signal.aborted) throw new Error("Recording was canceled");
+      if (options.clock) encoderStartMs = performance.now() - options.clock.originMs;
       recorder.start(RECORDER_TIMESLICE_MS);
       started = true;
       startupTimer = setTimeout(() => settleStart(false), ENCODER_START_TIMEOUT_MS);
@@ -193,11 +244,34 @@ export function createCompositePipeline(options: CompositePipelineOptions): Comp
       unsubscribeRoom = room.subscribe(syncRoom);
       unsubscribeConsent = capture?.subscribe(syncRoom);
       captureStartedAt = performance.now();
+      if (options.clock) {
+        admittedMs = captureStartedAt - options.clock.originMs;
+        try {
+          tap = mixer.observe(options.clock);
+        } catch {
+          tap = null;
+        }
+      }
       syncRoom();
     },
+    observations: () =>
+      options.clock && cutoffMs > admittedMs
+        ? {
+            encoderStartMs,
+            admittedMs,
+            cutoffMs,
+            continuous: continuous && connectedThroughCapture,
+            sourceIntervals: admissions?.finish() ?? [],
+            witnesses,
+            landmarks,
+          }
+        : null,
     finish: () => {
       if (ended) return drained;
       ended = true;
+      if (options.clock) cutoffMs = performance.now() - options.clock.originMs;
+      continuous = tap?.continuous() ?? false;
+      tap?.dispose();
       settleStart(false);
       clock?.stop();
       unsubscribeRoom?.();
@@ -209,7 +283,7 @@ export function createCompositePipeline(options: CompositePipelineOptions): Comp
         if (started && !outputClosed) {
           drainTimer = setTimeout(() => {
             outputClosed = true;
-            options.onError();
+            options.onError("drain-timeout");
             resolveDrained();
           }, ENCODER_DRAIN_TIMEOUT_MS);
         }
@@ -218,7 +292,7 @@ export function createCompositePipeline(options: CompositePipelineOptions): Comp
       } catch {
         clearTimeout(drainTimer);
         outputClosed = true;
-        options.onError();
+        options.onError("stop-error");
         resolveDrained();
       } finally {
         // The mixer owns only its destination track. Input tracks belong to the meeting.

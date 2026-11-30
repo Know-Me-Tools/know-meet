@@ -29,8 +29,13 @@ export function composeRecordings(history: HistoryServices): RecordingsServices 
   });
   return {
     library,
-    createRecorder: (room, roomCode) => {
-      recorder = createCompositeRecorder({ room, index, roomCode });
+    createRecorder: (room, roomCode, getClock) => {
+      recorder = createCompositeRecorder({
+        room,
+        index,
+        roomCode,
+        ...(getClock ? { getClock } : {}),
+      });
       return recorder;
     },
   };

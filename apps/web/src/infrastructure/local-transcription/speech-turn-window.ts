@@ -1,4 +1,9 @@
-import { LOCAL_SPEECH_RATE, MAX_SPEECH_CHUNK_MS, type SpeechChunk } from "./speech-ingress";
+import {
+  LOCAL_SPEECH_RATE,
+  MAX_SPEECH_CHUNK_MS,
+  type SpeechChunk,
+  type SpeechSampleWindow,
+} from "./speech-ingress";
 
 // Each source has its own window. Retain the preceding 80 ms for quiet consonants.
 export const CAPTURE_FRAME_SAMPLES = 1_280;
@@ -27,7 +32,9 @@ export function createSpeechTurnWindow(
   const samples = new Float32Array(MAX_SAMPLES);
   const preceding = new Float32Array(CAPTURE_FRAME_SAMPLES);
   let precedingStart: number | null = null;
+  let precedingTiming: SpeechSampleWindow | undefined;
   let turnId: string | null = null;
+  let timing: SpeechSampleWindow | undefined;
   let startMs = 0;
   let filled = 0;
   let quiet = 0;
@@ -37,21 +44,31 @@ export function createSpeechTurnWindow(
     samples.fill(0, 0, filled);
     preceding.fill(0);
     precedingStart = null;
+    precedingTiming = undefined;
     turnId = null;
+    timing = undefined;
     filled = 0;
     quiet = 0;
     nextPreview = FIRST_PREVIEW;
   }
   function send(kind: SpeechChunk["kind"]) {
-    if (turnId !== null) emit({ turnId, kind, startMs, pcm: samples.subarray(0, filled) });
+    if (turnId === null) return;
+    emit({
+      turnId,
+      kind,
+      startMs,
+      pcm: samples.subarray(0, filled),
+      ...(kind === "final" && timing ? { samples: timing } : {}),
+    });
   }
   return {
-    frame(time: number, pcm: Float32Array) {
+    frame(time: number, pcm: Float32Array, frameTiming?: SpeechSampleWindow) {
       const speech = audible(pcm);
       if (turnId === null) {
         if (!speech) {
           preceding.set(pcm);
           precedingStart = time;
+          precedingTiming = frameTiming;
           return;
         }
         turnId = crypto.randomUUID();
@@ -59,8 +76,29 @@ export function createSpeechTurnWindow(
         if (precedingStart !== null) {
           samples.set(preceding);
           filled = preceding.length;
+          timing = precedingTiming;
           nextPreview += preceding.length;
         }
+      }
+      if (filled === 0) timing = frameTiming;
+      else if (
+        !timing ||
+        !frameTiming ||
+        timing.sourceEndSample !== frameTiming.sourceStartSample ||
+        timing.sourceKey !== frameTiming.sourceKey ||
+        timing.occurrenceId !== frameTiming.occurrenceId ||
+        timing.epochId !== frameTiming.epochId ||
+        timing.sampleRate !== frameTiming.sampleRate
+      ) {
+        timing = undefined;
+      } else {
+        // Bound skew against the clock observation for every contiguous frame.
+        const observedSkew = Math.abs(time - (startMs + (filled * 1_000) / LOCAL_SPEECH_RATE));
+        timing = {
+          ...timing,
+          sourceEndSample: frameTiming.sourceEndSample,
+          uncertaintyMs: Math.max(timing.uncertaintyMs, frameTiming.uncertaintyMs + observedSkew),
+        };
       }
       samples.set(pcm, filled);
       filled += pcm.length;

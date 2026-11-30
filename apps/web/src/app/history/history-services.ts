@@ -1,5 +1,5 @@
 // TJ-ARCH-MOB-001 compliant
-import type { HistoryRepository } from "@know-meet/application";
+import type { HistoryRepository, HistoryTranscriptCatalog } from "@know-meet/application";
 import type { HistoryStorageStatus } from "@know-meet/domain";
 import type { HistoryDatabase } from "../../infrastructure/history/history-database";
 
@@ -8,6 +8,10 @@ import type { HistoryDatabase } from "../../infrastructure/history/history-datab
  * read and delete through the entity hooks in `./hooks`, never through it directly.
  */
 export interface HistoryServices {
+  readonly owner: (create?: boolean) => string | null;
+  readonly notify: () => void;
+  readonly recordNeverTranscribed: (owner: string, occurrence: string) => Promise<void>;
+  readonly transcripts: HistoryTranscriptCatalog;
   readonly repository: HistoryRepository;
   /**
    * The shared local database, opened once per tab. For the recordings index (wc10) only;

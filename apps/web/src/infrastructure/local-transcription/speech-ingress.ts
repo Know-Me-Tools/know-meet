@@ -1,5 +1,6 @@
 import type {
   LocalTranscriptionFence,
+  TranscriptCaptureTiming,
   TranscriptionLease,
   TranscriptionSource,
 } from "@know-meet/domain";
@@ -10,12 +11,26 @@ const MAX_SAMPLES = (LOCAL_SPEECH_RATE / 1000) * MAX_SPEECH_CHUNK_MS;
 const MAX_WAITING = 8;
 const WORKER_DEADLINE_MS = 12_000;
 const MAX_TEXT_LENGTH = 2_000;
+// Whisper tiny.en's 30-second grid has 1,500 encoder positions.
+const DECODER_RESOLUTION_MS = 30_000 / 1_500;
+
+export type SpeechSampleWindow = Pick<
+  TranscriptCaptureTiming,
+  | "sourceKey"
+  | "occurrenceId"
+  | "epochId"
+  | "sourceStartSample"
+  | "sourceEndSample"
+  | "sampleRate"
+  | "uncertaintyMs"
+>;
 
 export interface SpeechChunk {
   readonly turnId: string;
   readonly kind: "preview" | "final";
   readonly startMs: number;
   readonly pcm: Float32Array;
+  readonly samples?: SpeechSampleWindow;
 }
 
 export interface LocalSpeechEndpoint {
@@ -36,6 +51,7 @@ export interface SettledLocalSpeech {
   readonly startMs: number;
   readonly endMs: number;
   readonly text: string;
+  readonly timing?: TranscriptCaptureTiming;
 }
 
 type GapReason =
@@ -152,10 +168,26 @@ export function createLocalSpeechIngress(
         return;
       }
       shown.delete(job.turnId);
+      const startMs = job.startMs + segment.startMs;
+      const endMs = job.startMs + segment.endMs;
       sink.settle({
         ...identity,
-        startMs: job.startMs + segment.startMs,
-        endMs: job.startMs + segment.endMs,
+        startMs,
+        endMs,
+        ...(job.samples
+          ? {
+              timing: {
+                ...job.samples,
+                startMs,
+                endMs,
+                chunkStartMs: job.startMs,
+                decoderStartMs: segment.startMs,
+                decoderEndMs: segment.endMs,
+                decoderResolutionMs: DECODER_RESOLUTION_MS,
+                uncertaintyMs: job.samples.uncertaintyMs + DECODER_RESOLUTION_MS,
+              },
+            }
+          : {}),
         text: segment.text,
       });
     } catch {

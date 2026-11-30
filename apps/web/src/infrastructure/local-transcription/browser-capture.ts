@@ -1,8 +1,12 @@
-import type { LocalTranscriptionFence, TranscriptionLease } from "@know-meet/domain";
+import type {
+  LocalTranscriptionFence,
+  MeetingCaptureClock,
+  TranscriptionLease,
+} from "@know-meet/domain";
 import { LOCAL_SPEECH_RATE, type SpeechChunk } from "./speech-ingress";
 import { CAPTURE_FRAME_SAMPLES, createSpeechTurnWindow } from "./speech-turn-window";
 
-const WORKLET = "/capabilities/local-speech/transcription-pcm-worklet.js";
+const WORKLET = "/capabilities/local-speech/transcription-pcm-worklet.js?clock=3";
 const PROCESSOR = "know-meet-local-speech-pcm";
 
 interface CaptureTrackOptions {
@@ -10,6 +14,8 @@ interface CaptureTrackOptions {
   readonly track: MediaStreamTrack;
   readonly fence: LocalTranscriptionFence;
   readonly lease: TranscriptionLease;
+  readonly sourceKey: string;
+  readonly getClock: () => MeetingCaptureClock | null;
   /** Milliseconds since this meeting's monotonic start at cue time. */
   readonly meetingTimeMs: () => number;
   readonly onFrame: (lease: TranscriptionLease, frame: SpeechChunk) => void;
@@ -64,10 +70,14 @@ export async function bindLocalTranscriptionTrack(
     teardown();
     options.onCut();
   };
+  function onStateChange(): void {
+    if (context.state !== "running") onTrackEnded();
+  }
   function teardown(): void {
     if (closed) return;
     closed = true;
     track.removeEventListener("ended", onTrackEnded);
+    context.removeEventListener("statechange", onStateChange);
     input?.disconnect();
     processor?.disconnect();
     silentOutput?.disconnect();
@@ -84,6 +94,7 @@ export async function bindLocalTranscriptionTrack(
     // The fixed same-origin URL is only read after the exact lease exists.
     await context.audioWorklet.addModule(WORKLET);
     if (!valid()) return null;
+    const clock = options.getClock();
     if (context.state !== "running") {
       let endWait: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -159,7 +170,30 @@ export async function bindLocalTranscriptionTrack(
           );
         }
         accountedThrough = value.offset + pcm.length;
-        window.frame(meetingTime(value.offset), pcm);
+        const before = options.meetingTimeMs();
+        const contextMs = context.currentTime * 1_000;
+        const after = options.meetingTimeMs();
+        const quantum = "quantum" in value ? value.quantum : undefined;
+        const timing =
+          clock &&
+          options.getClock()?.epochId === clock.epochId &&
+          typeof quantum === "number" &&
+          Number.isSafeInteger(quantum) &&
+          quantum > 0
+            ? {
+                sourceKey: options.sourceKey,
+                occurrenceId: clock.occurrenceId,
+                epochId: clock.epochId,
+                sourceStartSample: value.offset,
+                sourceEndSample: value.offset + pcm.length,
+                sampleRate: LOCAL_SPEECH_RATE,
+                uncertaintyMs: after - before + toMilliseconds(quantum) + 1,
+              }
+            : undefined;
+        const startMs = timing
+          ? Math.max(0, Math.floor((before + after) / 2 + toMilliseconds(value.offset) - contextMs))
+          : meetingTime(value.offset);
+        window.frame(startMs, pcm, timing);
       } finally {
         pcm?.fill(0);
         if (!closed && "pcm" in value) port.postMessage("ack");
@@ -169,6 +203,7 @@ export async function bindLocalTranscriptionTrack(
       teardown();
       options.onUnavailable();
     };
+    context.addEventListener("statechange", onStateChange);
     track.addEventListener("ended", onTrackEnded, { once: true });
     if (!valid()) {
       teardown();

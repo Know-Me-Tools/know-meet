@@ -1,4 +1,6 @@
 // TJ-ARCH-MOB-001 compliant
+import { historyWorkspaceTables } from "./history-workspace-schema";
+import { transcriptTables } from "./transcript-schema";
 import type { HistoryDatabase } from "./history-database";
 
 /**
@@ -72,6 +74,7 @@ const MIGRATIONS: readonly (readonly string[])[] = [
     `ALTER TABLE recording ADD CONSTRAINT recording_end_reason_check
        CHECK (end_reason IN ('stopped', 'storage-full', 'failed', 'unusable'))`,
   ],
+  [...transcriptTables, ...historyWorkspaceTables],
 ];
 
 const VERSION_KEY = "schema_version";

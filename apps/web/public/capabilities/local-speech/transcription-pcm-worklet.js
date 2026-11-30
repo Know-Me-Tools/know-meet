@@ -7,6 +7,7 @@ class KnowMeetLocalSpeechPcm extends AudioWorkletProcessor {
     this.awaitingAck = false;
     this.dropped = null;
     this.offset = 0;
+    this.expectedFrame = null;
     this.port.onmessage = ({ data }) => {
       if (data !== "ack") return;
       this.awaitingAck = false;
@@ -19,10 +20,21 @@ class KnowMeetLocalSpeechPcm extends AudioWorkletProcessor {
 
   process(inputs) {
     const source = inputs[0]?.[0];
-    if (!source) {
+    if (!source?.length) return true;
+    if (this.expectedFrame !== null && currentFrame > this.expectedFrame) {
+      const interval = {
+        start: this.filled ? this.offset : this.expectedFrame,
+        end: currentFrame,
+      };
+      if (this.awaitingAck) {
+        this.dropped = { start: this.dropped?.start ?? interval.start, end: interval.end };
+      } else {
+        this.port.postMessage({ gap: interval });
+      }
+      this.buffer.fill(0);
       this.filled = 0;
-      return true;
     }
+    this.expectedFrame = currentFrame + source.length;
     for (let i = 0; i < source.length; i += 1) {
       if (this.filled === 0) this.offset = currentFrame + i;
       this.buffer[this.filled++] = source[i];
@@ -36,7 +48,7 @@ class KnowMeetLocalSpeechPcm extends AudioWorkletProcessor {
       } else {
         this.awaitingAck = true;
         const pcm = this.buffer;
-        this.port.postMessage({ offset: this.offset, pcm }, [pcm.buffer]);
+        this.port.postMessage({ offset: this.offset, quantum: source.length, pcm }, [pcm.buffer]);
         this.buffer = new Float32Array(1_280);
       }
       this.filled = 0;

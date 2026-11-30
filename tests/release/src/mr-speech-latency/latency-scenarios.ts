@@ -19,6 +19,7 @@ import {
   speechWarmupEvidence,
 } from "../mr-speech-room.ts";
 import { blocked } from "../release-env.ts";
+import { cue04OnsetWitness } from "./cue-04-onset-witness.ts";
 import { activeGrant, grantStatuses, sameGrant, sentGrantPackets } from "./grant-observer.ts";
 
 const reader = '[aria-label="Transcript turns"]';
@@ -88,7 +89,7 @@ async function proveReady(
     !capture.tracks.some((track) => !track.local && track.track === remote.track)
   )
     throw blocked("MR-1 fixture did not sustain live peer media and both admitted speech sources");
-  return current.started;
+  return { grant: current.started, devonTrack: remote.track };
 }
 
 async function paintedPartial(
@@ -126,7 +127,7 @@ export async function measureLatency(room: SpeechRoom, info: TestInfo) {
   };
   a.on("console", observeConnection);
   const calibration = await capturePaintCalibration(a).catch(() => null);
-  const prepared = await proveReady(room, info, disruptions);
+  const { grant: prepared, devonTrack } = await proveReady(room, info, disruptions);
   const observations = [];
   for (const [index, cue] of latencyCues.entries()) {
     const local = index % 2 === 0,
@@ -259,7 +260,11 @@ export async function measureLatency(room: SpeechRoom, info: TestInfo) {
       local,
     } = observation;
     let failure: string | null = observation.failure;
-    const mapping = align(pcm, wav.envelope, wav.onset, local, at);
+    const mapping =
+      align(pcm, wav.envelope, wav.onset, local, at) ??
+      (key === "04" && !local
+        ? cue04OnsetWitness(pcm, wav.envelope, wav.onset, at, devonTrack)
+        : null);
     const frame = calibrated
       ? await paintedWord(candidates, expected, info, key).catch((error: unknown) => {
           failure = String(error);

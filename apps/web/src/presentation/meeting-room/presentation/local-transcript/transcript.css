@@ -190,6 +190,35 @@
   color: var(--fg-sub);
   font: var(--text-xs) / var(--leading-body) var(--font-mono);
 }
+.km-transcript-save-line {
+  min-height: var(--size-target);
+  width: 100%;
+  border-radius: var(--radius-base);
+  text-align: start;
+  white-space: inherit;
+  overflow-wrap: inherit;
+}
+@media (hover: hover) {
+  .km-transcript-save-line:hover {
+    background: var(--card-hov);
+  }
+}
+.km-transcript-save-line:focus-visible {
+  background: var(--focus);
+  color: var(--on-focus);
+}
+.km-transcript-save-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2);
+  background: var(--surface);
+  border-radius: var(--radius-base);
+}
+.km-transcript-save-choice button {
+  white-space: normal;
+}
 .km-transcript-timeline p {
   white-space: pre-wrap;
 }

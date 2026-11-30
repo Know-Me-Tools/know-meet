@@ -1,5 +1,6 @@
 import {
   LocalTranscriptionFence,
+  type MeetingCaptureClock,
   type TranscriptionLease,
   type TranscriptionRequest,
 } from "@know-meet/domain";
@@ -31,6 +32,7 @@ interface BrowserLocalSpeechOptions {
   /** Authenticated requester/account or generated private browser-local principal, not a display name. */
   readonly requesterPrincipal: string;
   readonly port: LiveKitLocalSpeechRoomPort;
+  readonly getClock: () => MeetingCaptureClock | null;
   readonly meetingTimeMs: () => number;
   readonly stateChanged: (state: CaptureState) => void;
   readonly peersChanged: (peers: readonly PeerTranscriptRequest[]) => void;
@@ -161,7 +163,13 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
     const input = createLocalSpeechIngress(guarded, endpoint, {
       preview: sink.preview,
       clearPreview: sink.clearPreview,
-      settle: sink.settle,
+      settle: (segment) => {
+        if (!segment.timing || segment.timing.epochId === options.getClock()?.epochId) {
+          sink.settle(segment);
+        } else {
+          sink.clearPreview(segment.turnId);
+        }
+      },
       gap: sink.gap,
       unavailable: () => {
         stopScope("unavailable", true);
@@ -175,6 +183,11 @@ export function composeBrowserLocalSpeech(options: BrowserLocalSpeechOptions) {
       const remove = await bindLocalTranscriptionTrack({
         context: audio,
         track: source.track,
+        sourceKey:
+          source.participantSessionId === snapshot.localSessionId
+            ? "microphone:local"
+            : source.participantSessionId,
+        getClock: options.getClock,
         fence: guarded,
         lease,
         meetingTimeMs: options.meetingTimeMs,

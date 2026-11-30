@@ -2,6 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import initdbWasmUrl from "@electric-sql/pglite/initdb.wasm?url";
 import pgliteDataUrl from "@electric-sql/pglite/pglite.data?url";
 import pgliteWasmUrl from "@electric-sql/pglite/pglite.wasm?url";
+import { runStorageWorker } from "../history/storage-worker-startup";
 import { worker } from "@electric-sql/pglite/worker";
 
 async function binary(path: string): Promise<Response> {
@@ -12,7 +13,7 @@ async function binary(path: string): Promise<Response> {
   return response;
 }
 
-void worker({
+void runStorageWorker(() => worker({
   init: async ({ meta }) => {
     const [pgliteWasmModule, initdbWasmModule, fsBundle] = await Promise.all([
       binary(pgliteWasmUrl).then(async (r) => WebAssembly.compile(await r.arrayBuffer())),
@@ -27,4 +28,4 @@ void worker({
       fsBundle,
     });
   },
-});
+}));

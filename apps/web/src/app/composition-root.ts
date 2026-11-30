@@ -33,7 +33,7 @@ import { composeRecordings } from "./recordings/compose-recordings";
  */
 export async function composeApp(view: Window): Promise<AppServices> {
   const theme = createThemeStore({
-    preference: createLocalStorageThemePreference(view.localStorage),
+    preference: createLocalStorageThemePreference(view),
     system: createMediaQuerySystemTheme(view),
     applier: createDocumentThemeApplier(view.document.documentElement),
   });
@@ -50,12 +50,12 @@ export async function composeApp(view: Window): Promise<AppServices> {
   ]);
   registerNoteEntities(feed, capabilities);
   // Local history opens its database on first use, not here: composing it costs nothing.
-  const history = composeHistory();
+  const session = HOSTED_BUILD ? createSignedOutSession() : createLocalStorageSession(view);
+  const history = composeHistory(() => session.current() === null);
   registerHistoryEntities(history.repository);
   // Recordings open their files and index on first use too (wc10).
   const recordings = composeRecordings(history);
   registerRecordingEntities(recordings.library);
-  const session = HOSTED_BUILD ? createSignedOutSession() : createLocalStorageSession(view);
   return {
     theme,
     notes: {

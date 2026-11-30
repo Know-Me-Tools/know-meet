@@ -48,7 +48,7 @@ export interface LocalTranscriptView {
   readonly withdrawalAcknowledged: string | null;
   readonly omittedLines: boolean;
   readonly canKeep: boolean;
-  readonly saveStatus: "unsaved" | "saving" | "saved" | "unconfirmed";
+  readonly saveStatus: "unsaved" | "saving" | "saved" | "changed" | "unconfirmed";
 }
 
 export interface LocalTranscriptServices {
@@ -65,6 +65,8 @@ export interface LocalTranscriptServices {
   readonly canOfferRetention: () => boolean;
   readonly searchOccurrences: (query: string) => Promise<readonly TranscriptOccurrence[]>;
   readonly searchLive: (query: string) => Promise<readonly number[]>;
+  readonly includedInSave: (lineId: number) => boolean | null;
+  readonly selectForSave: (lineId: number, included: boolean) => void;
   readonly save: () => Promise<void>;
   readonly saved: {
     readonly list: () => Promise<readonly LocalTranscriptEntry[]>;

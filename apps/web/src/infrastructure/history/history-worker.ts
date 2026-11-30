@@ -3,6 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import initdbWasmUrl from "@electric-sql/pglite/initdb.wasm?url";
 import pgliteDataUrl from "@electric-sql/pglite/pglite.data?url";
 import pgliteWasmUrl from "@electric-sql/pglite/pglite.wasm?url";
+import { runStorageWorker } from "./storage-worker-startup";
 import { worker } from "@electric-sql/pglite/worker";
 import { HISTORY_DATA_DIR } from "./history-constants";
 
@@ -32,7 +33,7 @@ async function fetchBlob(url: string): Promise<Blob> {
   return (await fetchOk(url)).blob();
 }
 
-void worker({
+void runStorageWorker(() => worker({
   init: async () => {
     const [pgliteWasmModule, initdbWasmModule, fsBundle] = await Promise.all([
       compileWasm(pgliteWasmUrl),
@@ -46,4 +47,4 @@ void worker({
       fsBundle,
     });
   },
-});
+}));

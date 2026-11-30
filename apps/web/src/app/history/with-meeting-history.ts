@@ -7,6 +7,7 @@ import {
   type RecordingStateSource,
   recordMeetingHistory,
 } from "@know-meet/application";
+import type { MeetingCaptureClock } from "@know-meet/domain";
 import { newMeetingHistoryId } from "./new-history-id";
 
 export interface MeetingHistoryDependencies {
@@ -14,6 +15,9 @@ export interface MeetingHistoryDependencies {
   readonly history: HistoryRepository;
   /** The recording consent state; wc10 passes it so recordings are linked to the session. */
   readonly recording?: RecordingStateSource;
+  readonly neverTranscribedOwner: (occurrence: string) => string | null;
+  readonly recordNeverTranscribed: (owner: string, occurrence: string) => Promise<void>;
+  readonly setClock: (clock: MeetingCaptureClock | null) => void;
 }
 
 export interface MeetingUseCasesWithHistory extends MeetingUseCases {
@@ -40,6 +44,7 @@ export function withMeetingHistory(
   const endHistorySession = async (): Promise<void> => {
     const recorder = current;
     current = null;
+    dependencies.setClock(null);
     if (recorder !== null) await recorder.dispose();
   };
 
@@ -54,7 +59,15 @@ export function withMeetingHistory(
         {
           room: dependencies.room,
           history: dependencies.history,
-          newHistoryId: newMeetingHistoryId,
+          newHistoryId: () => {
+            const occurrenceId = newMeetingHistoryId();
+            dependencies.setClock({
+              occurrenceId,
+              epochId: crypto.randomUUID(),
+              originMs: performance.now(),
+            });
+            return occurrenceId;
+          },
           now: Date.now,
           onStopped: (reason, detail) =>
             // biome-ignore lint/suspicious/noConsole: WC-7 diagnostic, the only record of why history stopped
@@ -68,9 +81,23 @@ export function withMeetingHistory(
     leave: async () => {
       // End history when Leave is pressed, not after the room has disconnected: the end
       // time must reach storage before the person can reload or close the tab (WC-7).
+      const running = current?.getState();
+      const finishedId =
+        running?.status === "recording" &&
+        dependencies.room.getSnapshot().connection.status === "connected"
+          ? running.meetingId
+          : null;
+      const observer = finishedId ? dependencies.neverTranscribedOwner(finishedId) : null;
       const ending = endHistorySession();
       await inner.leave();
       await ending;
+      if (observer && finishedId) {
+        try {
+          await dependencies.recordNeverTranscribed(observer, finishedId);
+        } catch {
+          /* Unconfirmed final observation remains unknown. */
+        }
+      }
     },
   };
 }

@@ -14,7 +14,7 @@ import { isVerifiedPhonePackageOrigin } from "./mr-phone-origin.ts";
 import { blocked } from "./release-env.ts";
 
 interface PhoneCase {
-  scenario: "MR-5" | "MR-9";
+  scenario: "H-16" | "MR-5" | "MR-9";
   control: boolean;
 }
 
@@ -24,6 +24,7 @@ type PhoneStep =
   | "meeting UI"
   | "keyboard and chat"
   | "consent"
+  | "History"
   | "UI evidence";
 
 interface Handset {

@@ -2,8 +2,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { attachJson } from "./evidence.ts";
-import { openTranscriptHistory, panel } from "./kmt-flow.ts";
-import { denyTranscriptDurability, transcriptDatabaseNames } from "./kmt-storage.ts";
+import { panel } from "./kmt-flow.ts";
+import { denyTranscriptDurability } from "./kmt-storage.ts";
 import { leave } from "./meeting-flow.ts";
 import {
   allow,
@@ -20,7 +20,7 @@ import {
 } from "./mr-consent-fixture.ts";
 import { assertRetentionChannels } from "./mr-consent-network.ts";
 import { type ConsentWireSample, seen } from "./mr-consent-observer.ts";
-import { storedRows } from "./mr-consent-storage.ts";
+import { retainedSnapshot, storedRows } from "./mr-consent-storage.ts";
 import { blocked } from "./release-env.ts";
 import { joinRoom } from "./wc-room.ts";
 
@@ -158,13 +158,36 @@ async function utter(f: ConsentRoom, speaker: Page, cue: Utterance) {
   await search.fill("");
   return { emitted, id, text };
 }
+async function openHistory(page: Page) {
+  await page.getByTestId("km-nav-history").click();
+  await expect(page).toHaveURL(/\/history(?:#|$)/);
+  const history = page.getByTestId("km-screen-history");
+  await expect(history.getByRole("textbox", { name: "Search History", exact: true })
+    .filter({ visible: true })).toBeVisible();
+  return history;
+}
+
+async function assertNothingRetained(page: Page) {
+  const { catalog, legacy } = await retainedSnapshot(page);
+  for (const [name, snapshot] of [
+    ["catalog", catalog],
+    ["legacy", legacy],
+  ] as const) {
+    expect(snapshot, name + " has no persisted transcript headers or segments").toEqual({
+      entries: 0,
+      segments: 0,
+      words: [],
+    });
+  }
+  return { catalog, legacy };
+}
+
 async function emptyOnReopen(f: ConsentRoom, who: "host" | "peer") {
   const fresh = await f.reopen(who);
-  const region = await openTranscriptHistory(fresh, false);
-  await expect(region.getByText("No transcripts saved here.")).toBeVisible();
-  const databases = await transcriptDatabaseNames(fresh);
-  if (databases.length) expect(await storedRows(fresh)).toEqual([]);
-  return { coldStart: true, entriesInLibrary: 0, databases: databases.length };
+  const history = await openHistory(fresh);
+  const stores = await assertNothingRetained(fresh);
+  await expect(history.getByTestId("km-history-open-transcript")).toHaveCount(0);
+  return { coldStart: true, stores };
 }
 async function markers(f: ConsentRoom, text: string, id: number) {
   const observed = await seen(f.host.page);
@@ -219,7 +242,7 @@ export async function retainCase(
         const host = f.host.page;
         const spoken = await utter(f, f.peer.page, utterances[1]);
         await expect(saveButton(host)).toBeEnabled();
-        expect(await transcriptDatabaseNames(host)).toEqual([]);
+        await assertNothingRetained(host);
         await observe("omitted-save-egress", async () => {
           const network = await assertRetentionChannels(
             f.host,
@@ -245,10 +268,7 @@ export async function retainCase(
         const host = f.host.page;
         const approved = await utter(f, f.peer.page, utterances[1]);
         await expect(saveButton(host)).toBeEnabled();
-        expect(
-          await transcriptDatabaseNames(host),
-          "before Save there is no retained transcript DB",
-        ).toEqual([]);
+        await assertNothingRetained(host);
         const rows = await saveAndInspect(f, approved);
         const row = rows.find((line) => line.id === approved.id);
         if (!row) throw new Error("accepted line lacks durable row");
@@ -282,7 +302,7 @@ export async function retainCase(
         const rows = await saveAndInspect(f, approved);
         await grantWithBystander(f, info, "quota-resume", [f.peer, bystander], true, true);
         const next = await utter(f, host, utterances[2]);
-        const denied = await denyTranscriptDurability(host);
+        const denied = await denyTranscriptDurability(host, "history");
         await saveButton(host).click();
         await expect(panel(host).getByText(/Save could not be verified/)).toBeVisible();
         await expect(panel(host).getByText("Saved. Reopen it in History.")).toBeHidden();
@@ -341,6 +361,7 @@ async function saveAndInspect(f: ConsentRoom, approved: Awaited<ReturnType<typeo
   const rows = await storedRows(host);
   const row = rows.find((line) => line.id === approved.id);
   if (!row) throw new Error("accepted line lacks durable row");
+  expect(row.occurrence, "the saved segment is linked to its authorized meeting").toBeTruthy();
   expect(row.text).toBe(approved.text);
   expect(row.speaker).toBe(f.peer.name);
   expect(row.start).toBeGreaterThanOrEqual(approved.emitted - f.joined[1] - 4000);
@@ -356,9 +377,17 @@ async function saveAndInspect(f: ConsentRoom, approved: Awaited<ReturnType<typeo
 
 async function reopenSaved(f: ConsentRoom) {
   const fresh = await f.reopen("host");
-  const library = await openTranscriptHistory(fresh, false);
-  await library.getByRole("button", { name: "Open transcript", exact: true }).click();
-  await library.getByRole("searchbox").fill("send the notes");
-  await expect(library.getByRole("button", { name: /send the notes/i }).first()).toBeVisible();
-  return storedRows(fresh);
+  const history = await openHistory(fresh);
+  const saved = await storedRows(fresh);
+  const occurrence = saved.find((line) => /send the notes/i.test(line.text))?.occurrence;
+  if (!occurrence) throw new Error("Reopened marker has no durable meeting occurrence");
+  const entry = history
+    .getByTestId("km-history-entry")
+    .and(fresh.locator(`[data-history-id="${occurrence}"]`));
+  await entry.getByTestId("km-history-open-transcript").click();
+  await history.getByLabel("Find in transcript").fill("send the notes");
+  await expect(history.locator(".hw-turn mark[data-current]")).toHaveText("send the notes", {
+    ignoreCase: true,
+  });
+  return saved;
 }

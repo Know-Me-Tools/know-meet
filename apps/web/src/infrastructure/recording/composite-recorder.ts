@@ -4,6 +4,7 @@ import {
   conferencingErrors,
   err,
   ok,
+  type MeetingCaptureClock,
   type RecorderFailureReason,
   type RecordingRequestId,
 } from "@know-meet/domain";
@@ -22,6 +23,7 @@ export interface CompositeRecorder extends LocalRecorder {
 export interface CompositeRecorderOptions {
   readonly room: RealtimeRoom;
   readonly index: RecordingIndexWriter;
+  readonly getClock?: () => MeetingCaptureClock | null;
   readonly roomCode: () => string | null;
   readonly now?: () => number;
   readonly freeBytes?: () => Promise<number | null>;
@@ -58,6 +60,7 @@ export function createCompositeRecorder(options: CompositeRecorderOptions): Comp
         id,
         capture,
         room: options.room,
+        clock: options.getClock?.() ?? null,
         roomCode: options.roomCode(),
         index: options.index,
         now: options.now ?? Date.now,

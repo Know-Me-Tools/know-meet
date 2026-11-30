@@ -1,4 +1,5 @@
 // TJ-ARCH-MOB-001 compliant
+import type { MeetingCaptureClock } from "@know-meet/domain";
 import { createMeetingUseCases } from "@know-meet/application";
 import { createHttpTokenIssuer } from "../infrastructure/meeting/http-token-issuer";
 import { createLazyRealtimeRoom } from "../infrastructure/meeting/lazy-realtime-room";
@@ -31,7 +32,11 @@ export function composeMeeting(
   canUseGuestStorage: () => boolean,
   localSpeechOptions: Parameters<typeof loadLiveKitRoom>[0] = {},
 ): MeetingServices {
-  const transcript = HOSTED_BUILD ? composeLocalTranscript(canUseGuestStorage) : null;
+  let clock: MeetingCaptureClock | null = null;
+  const getClock = () => clock;
+  const transcript = HOSTED_BUILD
+    ? composeLocalTranscript(canUseGuestStorage, history, getClock)
+    : null;
   const options =
     transcript === null
       ? localSpeechOptions
@@ -42,12 +47,22 @@ export function composeMeeting(
   let roomCode: string | null = null;
   const recording = createRoomRecording({
     room,
-    recorder: recordings.createRecorder(room, () => roomCode),
+    recorder: recordings.createRecorder(room, () => roomCode, getClock),
     newRequestId: newRecordingRequestId,
   });
   const withHistory = withMeetingHistory(
     createMeetingUseCases({ issuer: createHttpTokenIssuer(), room }),
-    { room, history: history.repository, recording },
+    {
+      room,
+      history: history.repository,
+      recording,
+      neverTranscribedOwner: (id) => transcript?.neverObserved(id) ?? null,
+      recordNeverTranscribed: history.recordNeverTranscribed,
+      setClock: (value) => {
+        clock = value;
+        transcript?.startObservation(value);
+      },
+    },
   );
   const useCases = withRoomRecording(withHistory, {
     recording,

@@ -75,3 +75,4 @@ export {
   type ThemeState,
   type ThemeStore,
 } from "./theme/theme-store.ts";
+export type { HistoryTranscriptCatalog } from "./history/transcripts.ts";
