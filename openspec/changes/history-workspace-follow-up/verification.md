@@ -1,0 +1,5 @@
+# Proposed verification
+
+The complete ordered boundary, per-ID observations, independent truth sources, negative controls, receipts and stop conditions are in the [frozen phase contract](../../../.kbd-orchestrator/phases/history-workspace-follow-up/adopted-contract.json). The [fixture definition](../../../.kbd-orchestrator/phases/history-workspace-follow-up/fixture-definition.md) preserves original hashes and declares the additional native quota and landing witnesses.
+
+Build once and run the packaged History and meeting positive and control selections in the same approved packet, with no retries. Keep separate run-owned evidence roots. Collect 15 History pairs and nine meeting pairs, including historical H-4/H-13 and all eight safety checks. The independently measured H-9 open geometry, H-12 native headroom, physical phone peer path, and H-16 cold authorized reopen and privacy controls are explicit oracles. Compiler and other generated-app verification run only at the approved complete boundary. Approval for the contract alone supplies no boundary authority.

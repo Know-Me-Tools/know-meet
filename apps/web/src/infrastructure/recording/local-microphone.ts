@@ -57,7 +57,12 @@ export function createLocalMicrophoneFeed(
   };
 
   const apply = (): void =>
-    mixer.setSource(LOCAL_MICROPHONE_KEY, admitted ? stream : null, muted ? 0 : 1);
+    mixer.setSource(
+      LOCAL_MICROPHONE_KEY,
+      admitted ? stream : null,
+      muted ? 0 : 1,
+      LOCAL_MICROPHONE_KEY,
+    );
 
   return {
     sync: (snapshot, eligible, live = true) => {

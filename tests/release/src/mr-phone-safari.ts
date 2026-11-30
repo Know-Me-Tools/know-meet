@@ -42,12 +42,12 @@ export async function observeSafariPhone(info: TestInfo, flow: PhoneFlow) {
     stdio: ["ignore", "pipe", "pipe"],
   });
   const online = inventory.match(/^== Devices ==\s*$([\s\S]*?)(?=^==|$(?![\s\S]))/m)?.[1];
-  if (!online?.split("\n").some((line) => line.trim().endsWith("(" + id + ")")))
+  if (!online?.split("\n").some((line) => line.trim().endsWith(`(${id})`)))
     throw blocked("the selected iPhone is absent from the attached device inventory");
   const challenge = randomUUID();
-  const phoneName = "Phone " + challenge.slice(0, 8);
-  const sent = challenge + "-phone";
-  const reply = challenge + "-desktop";
+  const phoneName = `Phone ${challenge.slice(0, 8)}`;
+  const sent = `${challenge}-phone`;
+  const reply = `${challenge}-desktop`;
   const action = flow.decline ? "Decline" : "Allow local transcription";
   const requiredObservations = [
     "captions unavailable",

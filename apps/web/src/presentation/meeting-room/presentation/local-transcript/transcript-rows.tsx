@@ -1,3 +1,4 @@
+import { Button } from "@know-meet/ui/components/button";
 import { memo, type ReactNode } from "react";
 import type {
   LocalTranscriptLine,
@@ -58,13 +59,23 @@ export const TranscriptRow = memo(function TranscriptRow({
   provisional,
   matches,
   activeStart,
+  saveSelection,
 }: {
   readonly line: LocalTranscriptLine;
   readonly showHeader: boolean;
   readonly provisional: boolean;
   readonly matches?: readonly TranscriptOccurrence[] | undefined;
   readonly activeStart?: number | undefined;
+  readonly saveSelection?:
+    | {
+        readonly open: boolean;
+        readonly included: boolean;
+        readonly toggle: () => void;
+        readonly change: () => void;
+      }
+    | undefined;
 }) {
+  const text = matches?.length ? highlighted(line.text, matches, activeStart) : line.text;
   return (
     <li data-line-id={line.id} className={showHeader || line.gap ? "km-turn-start" : undefined}>
       {showHeader || line.gap ? (
@@ -74,8 +85,31 @@ export const TranscriptRow = memo(function TranscriptRow({
         </div>
       ) : null}
       <p data-provisional={provisional || undefined} data-gap={line.gap || undefined}>
-        {matches?.length ? highlighted(line.text, matches, activeStart) : line.text}
+        {saveSelection ? (
+          <button
+            type="button"
+            className="km-transcript-save-line"
+            aria-expanded={saveSelection.open}
+            onClick={saveSelection.toggle}
+          >
+            {text}
+          </button>
+        ) : (
+          text
+        )}
       </p>
+      {saveSelection?.open ? (
+        <section className="km-transcript-save-choice" aria-label="Settled transcript result">
+          <span>
+            {saveSelection.included ? "Included in next save" : "Excluded from next save"}
+          </span>
+          <Button size="sm" variant="secondary" onClick={saveSelection.change}>
+            {saveSelection.included
+              ? "Exclude this line from the next save"
+              : "Include this line in the next save"}
+          </Button>
+        </section>
+      ) : null}
     </li>
   );
 });

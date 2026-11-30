@@ -1,5 +1,5 @@
 // TJ-ARCH-MOB-001 compliant
-import type { RecordingRequestId, Result, Support } from "@know-meet/domain";
+import type { RecordingRequestId, RecordingTiming, Result, Support } from "@know-meet/domain";
 
 /**
  * What the recordings library knows about one recording (wc10, WC-10).
@@ -40,6 +40,7 @@ export interface LocalRecording {
   readonly state: RecordingState;
   /** True when this tab is the one writing it. */
   readonly recordingHere: boolean;
+  readonly timing?: RecordingTiming | null;
 }
 
 export type RecordingLibraryError =
@@ -91,6 +92,13 @@ export interface RecordingLibrary {
 
 /** What the recorder writes to the index; neither call ever rejects or throws. */
 export interface RecordingIndexWriter {
+  /** Adds independently validated coverage after ordinary playback is already available. */
+  attachTiming?(
+    id: RecordingRequestId,
+    endedAt: number,
+    sizeBytes: number,
+    timing: RecordingTiming,
+  ): Promise<boolean>;
   begin(entry: {
     readonly id: RecordingRequestId;
     readonly roomCode: string | null;
@@ -103,5 +111,6 @@ export interface RecordingIndexWriter {
     readonly endedAt: number;
     readonly sizeBytes: number;
     readonly endReason: StoredRecordingEndReason;
+    readonly timing?: RecordingTiming | null;
   }): Promise<void>;
 }

@@ -14,7 +14,8 @@ name: know-meet-release
 
 services:
   web:
-    image: know-meet-web:boundary
+    # Packaged runners can use unique tags to preserve any existing boundary images.
+    image: "${KM_PACKAGED_WEB_IMAGE:-know-meet-web:boundary}"
     build:
       context: ../..
       dockerfile: apps/web/Dockerfile
@@ -30,7 +31,7 @@ services:
       - no-new-privileges:true
 
   token-service:
-    image: know-meet-livekit:boundary
+    image: "${KM_PACKAGED_TOKEN_IMAGE:-know-meet-livekit:boundary}"
     build:
       context: ../..
       dockerfile: services/livekit/Dockerfile
@@ -63,7 +64,7 @@ services:
   proxy:
     # nginx-unprivileged: official nginx build that runs as a non-root user and listens on 8080.
     # Pinned by tag and by the multi-arch index digest Docker Hub reports for that tag.
-    image: nginxinc/nginx-unprivileged:1.30.6-alpine-slim@sha256:5d8bb9437d74a600ec5dbf90c035451c724dc33eac8d3a71078f6f8612c345f6
+    image: "nginxinc/nginx-unprivileged${KM_PACKAGED_PROXY_TAG-:1.30.6-alpine-slim}@sha256:5d8bb9437d74a600ec5dbf90c035451c724dc33eac8d3a71078f6f8612c345f6"
     ports:
       - "127.0.0.1:${KM_PROXY_PORT:-8080}:8080"
     volumes:

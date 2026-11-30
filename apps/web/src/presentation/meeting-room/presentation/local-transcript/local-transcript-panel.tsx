@@ -27,6 +27,7 @@ const saveCopy = {
   unsaved: "Only saved text will be available after you leave.",
   saving: "Saving in this browser…",
   saved: "Saved. Reopen it in History.",
+  changed: "Your previous copy is saved in History. Save again to keep your latest changes.",
   unconfirmed: "Save could not be verified. Try again before leaving.",
 };
 
@@ -48,6 +49,10 @@ export function LocalTranscriptPanel({
   const attempt = useRef(0);
   const retentionId = useId();
   const canKeep = services.canOfferRetention();
+  const canSelectLines = view.canKeep && canKeep;
+  const hasSelectedWords =
+    canSelectLines &&
+    view.lines.some((line) => !line.gap && services.includedInSave(line.id) === true);
   const total = sizeFormat.format(services.downloadBytes / 1_000_000);
   const unsupported = view.roomReady && view.state === "unavailable" && !view.localCaptureSupported;
   const state = unsupported ? "unavailable" : view.state;
@@ -236,7 +241,14 @@ export function LocalTranscriptPanel({
           {failure.message}
         </p>
       ) : null}
-      {showReader ? <LiveTranscriptReader services={services} view={view} active={active} /> : null}
+      {showReader ? (
+        <LiveTranscriptReader
+          services={services}
+          view={view}
+          active={active}
+          canSelectLines={canSelectLines}
+        />
+      ) : null}
       {footer ? (
         <footer className="km-transcript-footer">
           {state === "paused" ? (
@@ -270,14 +282,22 @@ export function LocalTranscriptPanel({
               <Button
                 size="sm"
                 variant="action"
-                disabled={view.saveStatus === "saving" || view.saveStatus === "saved"}
+                disabled={
+                  !hasSelectedWords || view.saveStatus === "saving" || view.saveStatus === "saved"
+                }
                 onClick={() => void services.save()}
               >
                 Save a copy in this browser
               </Button>
             ) : null}
           </div>
-          {view.canKeep && canKeep ? <p role="status">{saveCopy[view.saveStatus]}</p> : null}
+          {canSelectLines ? (
+            <p role="status">
+              {hasSelectedWords || view.lines.length === 0
+                ? saveCopy[view.saveStatus]
+                : "Include at least one spoken line to save a copy."}
+            </p>
+          ) : null}
         </footer>
       ) : null}
     </section>

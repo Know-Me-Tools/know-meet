@@ -103,9 +103,9 @@ export async function physicalLayout(
       await page.getByTestId(CHAT.send).tap();
       await expectMessage(a.page, marker, "Everyone", "physical phone sent to meeting");
       await closePanel(page).tap();
-      await sendChat(a.page, marker + "-reply", { privateTo: "Phone guest" });
+      await sendChat(a.page, `${marker}-reply`, { privateTo: "Phone guest" });
       await page.getByTestId(CHAT.toggle).tap();
-      await expectMessage(page, marker + "-reply", "Private from Guest A", "phone");
+      await expectMessage(page, `${marker}-reply`, "Private from Guest A", "phone");
       await closePanel(page).tap();
       await invoker(a.page).click();
       await a.page.getByRole("button", { name: /Download English model/ }).click();

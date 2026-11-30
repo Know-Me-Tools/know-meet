@@ -19,6 +19,7 @@ import {
   speechWarmupEvidence,
 } from "../mr-speech-room.ts";
 import { blocked } from "../release-env.ts";
+import { cue04OnsetWitness } from "./cue-04-onset-witness.ts";
 import { activeGrant, grantStatuses, sameGrant, sentGrantPackets } from "./grant-observer.ts";
 
 const reader = '[aria-label="Transcript turns"]';
@@ -88,7 +89,7 @@ async function proveReady(
     !capture.tracks.some((track) => !track.local && track.track === remote.track)
   )
     throw blocked("MR-1 fixture did not sustain live peer media and both admitted speech sources");
-  return current.started;
+  return { grant: current.started, devonTrack: remote.track };
 }
 
 async function paintedPartial(
@@ -104,7 +105,7 @@ async function paintedPartial(
   await page.waitForTimeout(8500);
   const { frames, summary } = await stop();
   if (!summary.stableClock || summary.failedAck || frames.length === 0)
-    throw blocked("compositor clock unavailable for " + key);
+    throw blocked(`compositor clock unavailable for ${key}`);
   const eligible = (await renders(page, at)).filter(
     (row) => !excluded.includes(row.id) && row.speaker === speaker,
   );
@@ -126,13 +127,13 @@ export async function measureLatency(room: SpeechRoom, info: TestInfo) {
   };
   a.on("console", observeConnection);
   const calibration = await capturePaintCalibration(a).catch(() => null);
-  const prepared = await proveReady(room, info, disruptions);
+  const { grant: prepared, devonTrack } = await proveReady(room, info, disruptions);
   const observations = [];
   for (const [index, cue] of latencyCues.entries()) {
     const local = index % 2 === 0,
       speaker = local ? "You" : "Devon";
     const expected = words(cue.text)[0] as string;
-    const prior = await a.locator(reader + " li[data-line-id]").evaluateAll((rows) =>
+    const prior = await a.locator(`${reader} li[data-line-id]`).evaluateAll((rows) =>
       rows.map((row) => ({
         id: (row as HTMLElement).dataset["lineId"] as string,
         top: (row as HTMLElement).offsetTop,
@@ -225,7 +226,7 @@ export async function measureLatency(room: SpeechRoom, info: TestInfo) {
   const ledger = [];
   for (const observation of observations) {
     if (!observation.scheduled) {
-      await attachJson(info, "mr-1-" + observation.key + ".json", observation);
+      await attachJson(info, `mr-1-${observation.key}.json`, observation);
       ledger.push({
         key: observation.key,
         upper: null,
@@ -259,7 +260,11 @@ export async function measureLatency(room: SpeechRoom, info: TestInfo) {
       local,
     } = observation;
     let failure: string | null = observation.failure;
-    const mapping = align(pcm, wav.envelope, wav.onset, local, at);
+    const mapping =
+      align(pcm, wav.envelope, wav.onset, local, at) ??
+      (key === "04" && !local
+        ? cue04OnsetWitness(pcm, wav.envelope, wav.onset, at, devonTrack)
+        : null);
     const frame = calibrated
       ? await paintedWord(candidates, expected, info, key).catch((error: unknown) => {
           failure = String(error);
@@ -343,7 +348,7 @@ export async function measureLatency(room: SpeechRoom, info: TestInfo) {
       clockCovered,
       sameTurn: !!first && !!final && first.id === final.id && words(final.word)[0] === expected,
     };
-    await attachJson(info, "mr-1-" + key + ".json", receipt);
+    await attachJson(info, `mr-1-${key}.json`, receipt);
     ledger.push({
       key,
       upper,
@@ -361,11 +366,11 @@ export async function measureLatency(room: SpeechRoom, info: TestInfo) {
   const missing = ledger.filter((r) => !r.covered).length;
   if (fast + missing < 10 || usable + missing < 19)
     throw new Error(
-      "MR-1 failed first-word deadlines: " + fast + "/20 within 1 s, " + usable + "/20 within 2 s",
+      `MR-1 failed first-word deadlines: ${fast}/20 within 1 s, ${usable}/20 within 2 s`,
     );
   if (missing > 0)
     throw blocked(
-      missing + " of 20 samples lacked an unambiguous PCM-to-paint witness; all 20 are attached",
+      `${missing} of 20 samples lacked an unambiguous PCM-to-paint witness; all 20 are attached`,
     );
   expect(fast).toBeGreaterThanOrEqual(10);
   expect(usable).toBeGreaterThanOrEqual(19);
@@ -380,12 +385,12 @@ export async function controlLatency(room: SpeechRoom, info: TestInfo) {
   const { at } = await schedule(b, a, cue);
   await expect(
     a
-      .locator(reader + " li")
+      .locator(`${reader} li`)
       .filter({ hasText: /Green folders/i })
       .last(),
   ).toBeVisible({ timeout: 16000 });
   const prior = await a
-    .locator(reader + " li[data-line-id]")
+    .locator(`${reader} li[data-line-id]`)
     .evaluateAll((rows) => rows.map((r) => (r as HTMLElement).dataset["lineId"] as string));
   const silence = await clock(a);
   // The prior marker belongs to Devon. No audio is emitted on the requester's track.
@@ -397,7 +402,7 @@ export async function controlLatency(room: SpeechRoom, info: TestInfo) {
   );
   await expect(
     a
-      .locator(reader + " li p:not([data-provisional])")
+      .locator(`${reader} li p:not([data-provisional])`)
       .filter({ hasText: /Green folders/i })
       .last(),
   ).toBeVisible();
@@ -414,7 +419,7 @@ export async function controlLatency(room: SpeechRoom, info: TestInfo) {
   await schedule(b, a, latencyCues[1]);
   await a.waitForTimeout(5200);
   await a.locator("#km-room-open-transcript").click();
-  await expect(a.locator(reader + " li").filter({ hasText: /Please send the notes/i })).toHaveCount(
+  await expect(a.locator(`${reader} li`).filter({ hasText: /Please send the notes/i })).toHaveCount(
     0,
   );
   expect(await bins(a, cut + 600)).toHaveLength(0);

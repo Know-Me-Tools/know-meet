@@ -72,6 +72,7 @@ function describeRow(
     startedAt: row.startedAt,
     endedAt: row.endedAt,
     mimeType: row.mimeType,
+    timing: file && row.endReason === "stopped" ? (row.timing ?? null) : null,
     sizeBytes: file?.size ?? row.sizeBytes,
     state: stateOf(row, file, writing),
     recordingHere: here,

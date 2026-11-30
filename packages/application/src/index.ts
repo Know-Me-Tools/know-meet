@@ -17,6 +17,7 @@ export {
   type RecordingStateSource,
   recordMeetingHistory,
 } from "./history/record-meeting-history.ts";
+export type { HistoryTranscriptCatalog } from "./history/transcripts.ts";
 export {
   type ChatSendError,
   type ConferencingUseCases,

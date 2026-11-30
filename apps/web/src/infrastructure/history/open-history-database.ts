@@ -1,6 +1,8 @@
 // TJ-ARCH-MOB-001 compliant
+
 import { HISTORY_WORKER_GROUP } from "./history-constants";
 import { adaptPglite, type HistoryDatabase } from "./history-database";
+import { awaitStorageLeader } from "./storage-worker-startup";
 
 /**
  * Opens the shared history database from this tab: starts the history worker and joins
@@ -10,7 +12,7 @@ import { adaptPglite, type HistoryDatabase } from "./history-database";
  *
  * PGlite loads lazily: it stays out of the entry chunk and is fetched on first use.
  */
-export async function openHistoryDatabase(): Promise<HistoryDatabase> {
+export async function openHistoryDatabase(): Promise<HistoryDatabase & { close(): Promise<void> }> {
   if (typeof Worker === "undefined" || typeof indexedDB === "undefined") {
     throw new Error("This browser cannot keep local history");
   }
@@ -19,11 +21,21 @@ export async function openHistoryDatabase(): Promise<HistoryDatabase> {
     type: "module",
     name: "know-meet-history",
   });
+  const db = new PGliteWorker(historyWorker, { id: HISTORY_WORKER_GROUP });
   try {
-    const db = await PGliteWorker.create(historyWorker, { id: HISTORY_WORKER_GROUP });
-    return adaptPglite(db);
+    await awaitStorageLeader(historyWorker, db);
   } catch (error) {
     historyWorker.terminate();
     throw error;
   }
+  return {
+    ...adaptPglite(db),
+    async close() {
+      try {
+        await db.close();
+      } finally {
+        historyWorker.terminate();
+      }
+    },
+  };
 }

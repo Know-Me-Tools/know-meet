@@ -13,8 +13,8 @@ for (const negative of [false, true]) {
     ["MR-8", "Keep speech and identifiers on the requester’s device", retainCase],
   ] as const) {
     test(
-      id + " " + (negative ? "control — " : "scenario — ") + goal,
-      { tag: [kind, "@" + id, "@gpu", "@packaged-only"] },
+      `${id} ${negative ? "control — " : "scenario — "}${goal}`,
+      { tag: [kind, `@${id}`, "@gpu", "@packaged-only"] },
       async ({ browser, baseURL }, info) => {
         test.setTimeout(16 * 60_000);
         await run(browser, baseURL, info, negative);

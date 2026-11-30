@@ -440,15 +440,16 @@ export function alignReaderControlCue10(
 
 export { alignReaderSeedInteriorWindows as alignReaderSeedCue18 };
 
-function alignEnvelope(
+export function alignEnvelope(
   samples: Bin[],
   reference: number[],
   onset: number,
   local: boolean,
   scheduled: number,
+  viableStarts?: Set<number>,
 ) {
   const tracks = [...new Set(samples.filter((x) => x.local === local).map((x) => x.track))];
-  const hits: { track: string; lo: number; hi: number; score: number }[] = [];
+  const hits: (Pick<Bin, "track" | "lo" | "hi" | "offset"> & { score: number })[] = [];
   for (const track of tracks) {
     const rows = samples.filter((x) => x.track === track);
     for (let i = 0; i + reference.length <= rows.length; i++) {
@@ -475,7 +476,7 @@ function alignEnvelope(
       const score = xy / Math.sqrt(xx * yy);
       if (score >= 0.68) {
         const match = rows[i + onset] as Bin;
-        hits.push({ track, lo: match.lo, hi: match.hi, score });
+        hits.push({ track, lo: match.lo, hi: match.hi, score, offset: first.offset });
       }
     }
   }
@@ -484,10 +485,12 @@ function alignEnvelope(
   if (!best) return null;
   const viable = hits.filter((x) => x.score >= best.score - 0.05);
   if (viable.some((x) => x.track !== best.track || Math.abs(x.lo - best.lo) > 100)) return null;
+  for (const hit of viable) viableStarts?.add(hit.offset);
   return {
-    ...best,
+    track: best.track,
     lo: Math.min(...viable.map((x) => x.lo)) - 10,
     hi: Math.max(...viable.map((x) => x.hi)) + 10,
+    score: best.score,
   };
 }
 export function requireSpeechOrigin(url: string | undefined) {

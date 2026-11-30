@@ -140,6 +140,15 @@ export {
   withParticipantsSeen,
 } from "./history/meeting-session.ts";
 export {
+  type MeetingCaptureClock,
+  mapRecordingInterval,
+  type RecordingCoverageSpan,
+  type RecordingSourceInterval,
+  type RecordingTiming,
+  type TranscriptCaptureTiming,
+} from "./history/recording-timing.ts";
+export type { SavedTranscript, SavedTranscriptLine } from "./history/saved-transcript.ts";
+export {
   type ConnectionState,
   type DisconnectReason,
   isInRoom,

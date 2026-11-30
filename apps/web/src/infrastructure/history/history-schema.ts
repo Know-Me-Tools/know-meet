@@ -1,5 +1,8 @@
 // TJ-ARCH-MOB-001 compliant
+
 import type { HistoryDatabase } from "./history-database";
+import { historyWorkspaceTables } from "./history-workspace-schema";
+import { transcriptTables } from "./transcript-schema";
 
 /**
  * Local history schema (wc09 task 9.2). One migration per array entry, each a list of
@@ -72,6 +75,7 @@ const MIGRATIONS: readonly (readonly string[])[] = [
     `ALTER TABLE recording ADD CONSTRAINT recording_end_reason_check
        CHECK (end_reason IN ('stopped', 'storage-full', 'failed', 'unusable'))`,
   ],
+  [...transcriptTables, ...historyWorkspaceTables],
 ];
 
 const VERSION_KEY = "schema_version";

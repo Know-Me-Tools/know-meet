@@ -55,8 +55,8 @@ export async function layoutPositive(guests: Guests, info: TestInfo, code: strin
     const before = await bounds(page);
     await invoker(page).click();
     const opened = await bounds(page);
-    await attachJson(info, "stage-" + size.width + ".json", { before, opened });
-    await attachScreenshot(info, page, "stage-" + size.width);
+    await attachJson(info, `stage-${size.width}.json`, { before, opened });
+    await attachScreenshot(info, page, `stage-${size.width}`);
     stable(before, opened, size.width >= 1024);
     if (size.width >= 1024) {
       await widthIs(page, size.width === 1440 ? 400 : 416);

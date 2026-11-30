@@ -10,18 +10,20 @@ export const THEME_STORAGE_KEY = "km-meet-theme";
  * on write). A failed read means "no saved choice"; a failed write keeps the
  * in-memory theme for this session.
  */
-export function createLocalStorageThemePreference(storage: Storage): ThemePreference {
+export function createLocalStorageThemePreference(
+  view: Pick<Window, "localStorage">,
+): ThemePreference {
   return {
     read: () => {
       try {
-        return parseTheme(storage.getItem(THEME_STORAGE_KEY));
+        return parseTheme(view.localStorage.getItem(THEME_STORAGE_KEY));
       } catch {
         return null;
       }
     },
     write: (theme: Theme) => {
       try {
-        storage.setItem(THEME_STORAGE_KEY, theme);
+        view.localStorage.setItem(THEME_STORAGE_KEY, theme);
       } catch (error) {
         reportError(error);
       }

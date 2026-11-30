@@ -1,5 +1,9 @@
 // TJ-ARCH-MOB-001 compliant
-import { parseRecordingRequestId, type RecordingRequestId } from "@know-meet/domain";
+import {
+  parseRecordingRequestId,
+  type RecordingRequestId,
+  type RecordingTiming,
+} from "@know-meet/domain";
 import type { HistoryDatabase } from "../../history/history-database";
 import { migrateHistory } from "../../history/history-schema";
 import type { RecordingIndexWriter, StoredRecordingEndReason } from "../library-types";
@@ -15,6 +19,7 @@ export interface IndexedRecording {
   readonly endedAt: number | null;
   readonly sizeBytes: number;
   readonly endReason: StoredRecordingEndReason | null;
+  readonly timing?: RecordingTiming | null;
 }
 
 /** The history session a recording is linked to. */
@@ -40,6 +45,7 @@ interface IndexRow {
   readonly ended_at: unknown;
   readonly size_bytes: unknown;
   readonly end_reason: string | null;
+  readonly timing?: RecordingTiming | null;
 }
 
 interface LinkRow {
@@ -77,6 +83,7 @@ function toIndexed(row: IndexRow): IndexedRecording | null {
     endedAt: row.ended_at === null ? null : toNumber(row.ended_at),
     sizeBytes: toNumber(row.size_bytes) ?? 0,
     endReason: toEndReason(row.end_reason),
+    timing: row.timing?.version === 1 && row.timing.clipId === id ? row.timing : null,
   };
 }
 
@@ -136,12 +143,44 @@ export function createRecordingIndex(options: RecordingIndexOptions): RecordingI
         const db = await database();
         if (db === null) return;
         await db.query(
-          `UPDATE recording SET ended_at = $2, size_bytes = $3, end_reason = $4 WHERE id = $1`,
-          [entry.id, entry.endedAt, entry.sizeBytes, entry.endReason],
+          `UPDATE recording SET ended_at = $2, size_bytes = $3, end_reason = $4,
+            timing = CASE WHEN EXISTS (
+              SELECT 1 FROM meeting_recording_link WHERE recording_id = $1 AND meeting_id = $6
+            ) THEN $5::jsonb ELSE NULL END
+            WHERE id = $1`,
+          [
+            entry.id,
+            entry.endedAt,
+            entry.sizeBytes,
+            entry.endReason,
+            JSON.stringify(entry.timing ?? null),
+            entry.timing?.occurrenceId ?? null,
+          ],
         );
         options.changes.publish({ kind: "changed", id: entry.id });
       } catch {
         // The row stays open: the library lists it as incomplete, with the file's real size.
+      }
+    },
+    attachTiming: async (id, endedAt, sizeBytes, timing) => {
+      try {
+        const db = await database();
+        if (!db) return false;
+        // Deletion or expiry during post-save decoding must win. An absent
+        // recording row or meeting link cannot be recreated by a delayed job.
+        const changed = await db.query(
+          `UPDATE recording SET timing=$4::jsonb
+           WHERE id=$1 AND ended_at=$2 AND size_bytes=$3 AND end_reason='stopped'
+             AND EXISTS (SELECT 1 FROM meeting_recording_link WHERE recording_id=$1 AND meeting_id=$5)
+           RETURNING id`,
+          [id, endedAt, sizeBytes, JSON.stringify(timing), timing.occurrenceId],
+        );
+        if (!changed.rows.length) return false;
+        options.changes.publish({ kind: "changed", id });
+        return true;
+      } catch {
+        // Missing evidence leaves the saved clip playable with unknown coverage.
+        return false;
       }
     },
     rows: async () => {

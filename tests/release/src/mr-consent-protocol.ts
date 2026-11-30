@@ -83,7 +83,7 @@ async function noAdmission(f: ConsentRoom, from: number, where: string) {
         recordUnsafeCapture(where, offending, forbiddenText);
         return false;
       },
-      where + " admitted samples",
+      `${where} admitted samples`,
     );
   } finally {
     await tone(f.peer.page, false);

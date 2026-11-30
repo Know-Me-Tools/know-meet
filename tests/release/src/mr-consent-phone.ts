@@ -14,7 +14,7 @@ import { isVerifiedPhonePackageOrigin } from "./mr-phone-origin.ts";
 import { blocked } from "./release-env.ts";
 
 interface PhoneCase {
-  scenario: "MR-5" | "MR-9";
+  scenario: "H-16" | "MR-5" | "MR-9";
   control: boolean;
 }
 
@@ -24,6 +24,7 @@ type PhoneStep =
   | "meeting UI"
   | "keyboard and chat"
   | "consent"
+  | "History"
   | "UI evidence";
 
 interface Handset {
@@ -198,7 +199,7 @@ export async function withPhysicalPhone(
       adb("read Android device properties", "-t", transportId, "shell", "getprop", name);
     if (prop("ro.kernel.qemu") === "1" || prop("ro.product.model") !== model)
       throw blocked("the admitted transport does not match the physical handset model");
-    const os = "Android " + prop("ro.build.version.release");
+    const os = `Android ${prop("ro.build.version.release")}`;
     stage = "connect CDP";
     remote = await chromium.connectOverCDP(loopbackCdp);
     remote.on("disconnected", () => lost("CDP disconnected"));

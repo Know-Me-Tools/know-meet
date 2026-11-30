@@ -93,7 +93,18 @@ export default defineConfig({
     {
       name: "packaged",
       grepInvert: /@hosted-only|@gpu/,
-      use: { ...chromiumWithFakeMedia, baseURL: PACKAGED_BASE_URL },
+      use: {
+        ...chromiumWithFakeMedia,
+        baseURL: PACKAGED_BASE_URL,
+        launchOptions: {
+          args: [
+            ...chromiumWithFakeMedia.launchOptions.args,
+            ...(process.env["HISTORY_SFU_SPKI"]
+              ? [`--ignore-certificate-errors-spki-list=${process.env["HISTORY_SFU_SPKI"]}`]
+              : []),
+          ],
+        },
+      },
     },
     // Headed Chromium on the host GPU (web-conferencing-hardening HD-1): on a software GPU the
     // background effect engine freezes the page, so the Preparing path is observable only here.

@@ -13,6 +13,7 @@ const DISTINCT_PIXEL_FRACTION = 0.04;
 export interface VideoProgress {
   readonly earlyMs: number;
   readonly laterMs: number;
+  readonly laterCheckpointsMs: readonly number[];
 }
 
 type VideoSample = Uint8ClampedArray;
@@ -51,13 +52,13 @@ export function decodedFramesDiffer(a: VideoSample, b: VideoSample): boolean {
   return distinct(a, b, DECODED_PIXEL_DELTA);
 }
 
-/** Record two source times in the prefix, which can be decoded without seeking the WebM. */
+/** Keep the first source frame and times of distinct samples in the bounded prefix. */
 export function observeVideoProgress(canvas: HTMLCanvasElement) {
   const sample = createVideoSampler();
   let firstFrameMs: number | undefined;
   let lastSampleMs = -Infinity;
   let early: { readonly sample: VideoSample; readonly elapsedMs: number } | undefined;
-  let progress: VideoProgress | undefined;
+  const laterCheckpointsMs: number[] = [];
 
   return {
     observe(elapsedMs: number): void {
@@ -77,9 +78,13 @@ export function observeVideoProgress(canvas: HTMLCanvasElement) {
         elapsedMs - early.elapsedMs >= PROGRESS_SPACING_MS &&
         distinct(early.sample, current, SOURCE_PIXEL_DELTA)
       ) {
-        progress = { earlyMs: early.elapsedMs, laterMs: elapsedMs };
+        laterCheckpointsMs.push(elapsedMs);
       }
     },
-    evidence: () => progress,
+    evidence(): VideoProgress | undefined {
+      const laterMs = laterCheckpointsMs.at(-1);
+      if (early === undefined || laterMs === undefined) return undefined;
+      return { earlyMs: early.elapsedMs, laterMs, laterCheckpointsMs: [...laterCheckpointsMs] };
+    },
   };
 }

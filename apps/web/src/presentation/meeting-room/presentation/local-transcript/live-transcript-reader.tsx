@@ -40,13 +40,16 @@ export function LiveTranscriptReader({
   services,
   view,
   active,
+  canSelectLines,
 }: {
   readonly services: LocalTranscriptServices;
   readonly view: LocalTranscriptView;
   readonly active: boolean;
+  readonly canSelectLines: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [reply, setReply] = useState<SearchReply | null>(null);
+  const [lineForSave, setLineForSave] = useState<number | null>(null);
   const [selected, setSelected] = useState<TranscriptOccurrence | null>(null);
   const [following, setFollowing] = useState(true);
   const [newCount, setNewCount] = useState(0);
@@ -342,11 +345,24 @@ export function LiveTranscriptReader({
                   previous.gap ||
                   !line.speakerKey ||
                   previous.speakerKey !== line.speakerKey);
+              const provisional = provisionalIds.has(line.id);
+              const included =
+                canSelectLines && !provisional ? services.includedInSave(line.id) : null;
               return (
                 <TranscriptRow
                   key={line.id}
                   line={line}
-                  provisional={provisionalIds.has(line.id)}
+                  provisional={provisional}
+                  saveSelection={
+                    included === null
+                      ? undefined
+                      : {
+                          included,
+                          open: lineForSave === line.id,
+                          toggle: () => setLineForSave((id) => (id === line.id ? null : line.id)),
+                          change: () => services.selectForSave(line.id, !included),
+                        }
+                  }
                   showHeader={showHeader}
                   matches={hitMap.get(line.id)}
                   activeStart={line.id === current?.lineId ? current.start : undefined}

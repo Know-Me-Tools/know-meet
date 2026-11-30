@@ -14,6 +14,7 @@ export interface BoundMedia {
   readonly kind: "camera" | "screen-share" | "audio";
   readonly label: string;
   readonly element: HTMLVideoElement | HTMLAudioElement;
+  readonly sourceKey?: string;
 }
 
 export interface MediaBindings {
@@ -86,6 +87,9 @@ export function createMediaBindings(
             key: desired.key,
             medium: desired.medium,
             kind: kindOf(desired),
+            ...(desired.target.kind === "microphone" && desired.target.admissionKey
+              ? { sourceKey: desired.target.admissionKey }
+              : {}),
             label: desired.label,
             element,
           },

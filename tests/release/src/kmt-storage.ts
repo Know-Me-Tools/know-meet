@@ -142,10 +142,20 @@ export async function transcriptDatabaseNames(page: Page): Promise<string[]> {
   }, GROUP);
 }
 
-export async function denyTranscriptDurability(page: Page): Promise<() => Promise<boolean>> {
+export async function denyTranscriptDurability(
+  page: Page,
+  target: "legacy" | "history" = "legacy",
+): Promise<() => Promise<boolean>> {
+  const historyWorker = /\/history-worker(?:-[^/]+)?\.(?:js|ts)(?:\?|$)/;
+  const matchingWorker = target === "history" ? historyWorker : WORKER;
+  const name = target === "history" ? "know-meet-history" : RETAINED;
+  const group = target === "history" ? "know-meet-history" : GROUP;
   const findRetained = async () => {
     for (const instance of page.workers()) {
-      if (WORKER.test(instance.url()) && (await instance.evaluate(() => self.name)) === RETAINED) {
+      if (
+        matchingWorker.test(instance.url()) &&
+        (await instance.evaluate(() => self.name)) === name
+      ) {
         return instance;
       }
     }
@@ -187,7 +197,7 @@ export async function denyTranscriptDurability(page: Page): Promise<() => Promis
         return key === undefined ? put.call(this, value) : put.call(this, value, key);
       };
     },
-    { group: GROUP, name: channel },
+    { group, name: channel },
   );
   return () => page.evaluate((name) => Object.hasOwn(window, name), channel);
 }

@@ -3,6 +3,7 @@ import type { RealtimeRoom, RecordingCapturePolicy } from "@know-meet/applicatio
 import {
   conferencingErrors,
   err,
+  type MeetingCaptureClock,
   ok,
   type RecorderFailed,
   type RecorderFailureReason,
@@ -15,6 +16,7 @@ import type { CaptureMicrophone } from "./local-microphone";
 import { MIN_FREE_BYTES, RECORDER_TIMESLICE_MS, recordingLockName } from "./recording-constants";
 import { assessRecordingMedia } from "./recording-playability";
 import type { ChosenFormat } from "./recording-support";
+import { finalizeRecordingTiming } from "./recording-timing";
 import { openRecordingFile } from "./store/recording-files";
 import type { RecordingWriter } from "./writer/opfs-writer-client";
 
@@ -23,6 +25,7 @@ interface SessionOptions {
   readonly capture: RecordingCapturePolicy | undefined;
   readonly room: RealtimeRoom;
   readonly roomCode: string | null;
+  readonly clock: MeetingCaptureClock | null;
   readonly index: RecordingIndexWriter;
   readonly now: () => number;
   readonly freeBytes: () => Promise<number | null>;
@@ -82,7 +85,7 @@ export class RecordingSession {
       this.captureStartedAt = performance.now();
       return ok(undefined);
     } catch {
-      return this.fail("failed");
+      return this.fail("failed", "start-capture");
     }
   }
 
@@ -91,12 +94,12 @@ export class RecordingSession {
     try {
       const free = await this.options.freeBytes();
       if (this.cutoffAt !== null) return failed("failed");
-      if (free !== null && free < MIN_FREE_BYTES) return this.fail("quota-exceeded");
+      if (free !== null && free < MIN_FREE_BYTES) return this.fail("quota-exceeded", "preflight");
       const writer = this.options.createWriter();
       this.writer = writer;
       const opened = await writer.open(this.fileName, recordingLockName(this.id));
-      if (!opened.ok) return this.fail(opened.error.reason);
-      this.stopListening = writer.onFailed((reason) => this.fail(reason));
+      if (!opened.ok) return this.fail(opened.error.reason, "open-writer");
+      this.stopListening = writer.onFailed((reason) => this.fail(reason, "writer"));
       await index.begin({
         id: this.id,
         roomCode,
@@ -107,6 +110,7 @@ export class RecordingSession {
       this.indexed = true;
       if (this.cutoffAt !== null) return failed(this.failure ?? "failed");
       this.pipeline = createCompositePipeline({
+        clock: this.options.clock,
         room,
         format,
         capture,
@@ -115,34 +119,48 @@ export class RecordingSession {
           if (this.captureStartedAt !== null) this.receivedMedia = true;
           if (this.captureStartedAt !== null && this.cutoffAt === null) {
             clearTimeout(this.stallTimer);
-            this.stallTimer = setTimeout(() => this.fail("failed"), STALL_TIMEOUT_MS);
+            this.stallTimer = setTimeout(
+              () => this.fail("failed", "chunk-stall"),
+              STALL_TIMEOUT_MS,
+            );
           }
           this.chunks = this.chunks
             .then(async () => writer.append(await chunk.arrayBuffer()))
             .catch(() => {
-              this.fail("failed");
+              this.fail("failed", "append-chunk");
             });
         },
-        onError: () => {
-          this.fail("failed");
+        onError: (stage) => {
+          this.fail("failed", stage);
         },
       });
       await this.pipeline.prepare();
       if (this.cutoffAt !== null) return failed(this.failure ?? "failed");
       const nativeStarted = await this.pipeline.startEncoder();
       if (this.cutoffAt !== null) return failed(this.failure ?? "failed");
-      if (!nativeStarted) return this.fail("failed");
+      if (!nativeStarted) return this.fail("failed", "start-encoder");
       return ok(undefined);
     } catch {
-      return this.fail("failed");
+      return this.fail("failed", "initialize");
     }
   }
 
-  private fail(reason: RecorderFailureReason): RecordingResult {
+  private fail(reason: RecorderFailureReason, stage: string): RecordingResult {
     if (this.failure === null) {
       this.failure = reason;
       void this.stop();
       this.options.onFailure(reason);
+      window.dispatchEvent(
+        new CustomEvent("km-recording-diagnostic", {
+          detail: {
+            clipId: this.id,
+            kind: "first-failure",
+            stage,
+            reason,
+            captureMs: this.captureMs,
+          },
+        }),
+      );
     }
     return failed(this.failure);
   }
@@ -165,12 +183,12 @@ export class RecordingSession {
     try {
       await this.setup;
       await drained;
-      if (this.captureStartedAt !== null && !this.receivedMedia) this.fail("failed");
+      if (this.captureStartedAt !== null && !this.receivedMedia) this.fail("failed", "no-media");
       await this.chunks;
       const reportedSize = (await this.writer?.close()) ?? 0;
       if (this.indexed) await this.indexResult(reportedSize);
     } catch {
-      return this.fail("failed");
+      return this.fail("failed", "save");
     } finally {
       this.stopListening?.();
       this.options.onSaved();
@@ -181,17 +199,23 @@ export class RecordingSession {
   private async indexResult(reportedSize: number): Promise<void> {
     const file = await openRecordingFile(this.fileName);
     const sizeBytes = file?.size ?? reportedSize;
-    const media =
+    const progress = this.pipeline?.videoProgress();
+    const assessment =
       this.captureStartedAt === null || file === null || sizeBytes === 0
-        ? "unusable"
-        : await assessRecordingMedia(
-            file,
-            this.options.format.mimeType,
-            this.captureMs,
-            this.pipeline?.videoProgress(),
-          );
+        ? {
+            verdict: "unusable" as const,
+            check:
+              this.captureStartedAt === null
+                ? "no-capture"
+                : file === null
+                  ? "missing-file"
+                  : "empty",
+          }
+        : await assessRecordingMedia(file, this.options.format.mimeType, this.captureMs, progress);
+    const media = assessment.verdict;
     // A canceled startup never admitted live sources and has no playable meeting clip.
-    if (this.captureStartedAt !== null && media !== "playable") this.fail("failed");
+    if (this.captureStartedAt !== null && media !== "playable")
+      this.fail("failed", assessment.check);
     const endReason =
       media === "unusable"
         ? "unusable"
@@ -200,11 +224,49 @@ export class RecordingSession {
           : this.failure !== null || media === "partial"
             ? "failed"
             : "stopped";
-    await this.options.index.finish({
-      id: this.id,
-      endedAt: this.cutoffAt ?? this.options.now(),
-      sizeBytes,
-      endReason,
-    });
+    const { index, clock } = this.options;
+    const observed = this.pipeline?.observations() ?? null;
+    const endedAt = this.cutoffAt ?? this.options.now();
+    const unknownTiming = await finalizeRecordingTiming(this.id, clock, observed, null);
+    await index.finish({ id: this.id, endedAt, sizeBytes, endReason, timing: unknownTiming });
+    window.dispatchEvent(
+      new CustomEvent("km-recording-diagnostic", {
+        detail: {
+          clipId: this.id,
+          kind: "indexed",
+          endReason,
+          assessment,
+          progress,
+          sizeBytes,
+          captureMs: this.captureMs,
+        },
+      }),
+    );
+    if (
+      endReason === "stopped" &&
+      this.options.format.extension === "webm" &&
+      file &&
+      index.attachTiming
+    ) {
+      // Timing is supplementary. Stop, a new recording and ordinary playback
+      // do not wait for the optional decode. A closed tab keeps unknown coverage.
+      void finalizeRecordingTiming(this.id, clock, observed, file, (alignment) => {
+        window.dispatchEvent(
+          new CustomEvent("km-recording-diagnostic", {
+            detail: { clipId: this.id, kind: "timing-alignment", ...alignment },
+          }),
+        );
+      })
+        .then(async (timing) => {
+          if (timing?.evidence !== "decoded-mix-correlation") return;
+          const updated = await index.attachTiming?.(this.id, endedAt, sizeBytes, timing);
+          window.dispatchEvent(
+            new CustomEvent("km-recording-diagnostic", {
+              detail: { clipId: this.id, kind: "timing-index", updated: updated === true },
+            }),
+          );
+        })
+        .catch(() => undefined);
+    }
   }
 }

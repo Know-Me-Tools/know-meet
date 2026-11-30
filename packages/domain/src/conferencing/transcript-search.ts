@@ -1,11 +1,7 @@
-export interface LocalTranscriptLine {
-  readonly id: number;
-  readonly startMs: number;
+import type { SavedTranscriptLine } from "../history/saved-transcript.ts";
+
+export interface LocalTranscriptLine extends SavedTranscriptLine {
   readonly windowStartMs?: number;
-  readonly endMs: number;
-  readonly text: string;
-  readonly gap: boolean;
-  readonly speaker: string | null;
   readonly speakerKey?: string;
 }
 

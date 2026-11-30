@@ -8,6 +8,8 @@ const INFO = 0x1549a966;
 const TIMESTAMP_SCALE = 0x2ad7b1;
 const TRACKS = 0x1654ae6b;
 const TRACK_ENTRY = 0xae;
+const CODEC_ID = 0x86;
+const CODEC_DELAY = 0x56aa;
 const TRACK_NUMBER = 0xd7;
 const TRACK_TYPE = 0x83;
 const VIDEO = 1;
@@ -91,13 +93,48 @@ class WebmReader {
     return value;
   }
 
-  async block(element: Element): Promise<{ readonly track: number; readonly offset: number }> {
+  async opusDuration(payload: number, end: number): Promise<number> {
+    const head = await this.view(payload, Math.min(2, end - payload));
+    const toc = head.getUint8(0);
+    const config = toc >> 3;
+    // RFC 6716 section 3.1, duration of one Opus frame in milliseconds.
+    const duration =
+      config < 12
+        ? [10, 20, 40, 60][config % 4]
+        : config < 16
+          ? [10, 20][config % 2]
+          : [2.5, 5, 10, 20][config % 4];
+    const code = toc & 3;
+    const count = code === 0 ? 1 : code === 3 ? head.getUint8(1) & 63 : 2;
+    if (!duration || !count || count * duration > 120)
+      throw new RangeError("Invalid Opus duration");
+    return count * duration;
+  }
+
+  async ascii(element: Element): Promise<string> {
+    const length = requiredEnd(element) - element.body;
+    if (length > 64) return "";
+    const view = await this.view(element.body, length);
+    return new TextDecoder().decode(view);
+  }
+
+  async block(element: Element): Promise<{
+    readonly track: number;
+    readonly offset: number;
+    readonly payload: number;
+    readonly laced: boolean;
+  }> {
     const view = await this.view(element.body, Math.min(10, requiredEnd(element) - element.body));
     const track = variableInteger(view, 0);
     if (track.value === null || view.byteLength <= track.bytes + 3) {
       throw new RangeError("Invalid WebM block");
     }
-    return { track: track.value, offset: view.getInt16(track.bytes) };
+    return {
+      track: track.value,
+      offset: view.getInt16(track.bytes),
+      payload: element.body + track.bytes + 3,
+      laced: (view.getUint8(track.bytes + 2) & 6) !== 0,
+    };
   }
 }
 
@@ -116,17 +153,32 @@ async function* children(reader: WebmReader, parent: Element): AsyncGenerator<El
   }
 }
 
-async function readTrackTypes(reader: WebmReader, tracks: Element): Promise<Map<number, number>> {
-  const types = new Map<number, number>();
+interface TrackInfo {
+  readonly type: number;
+  readonly codec: string;
+  readonly delayMs: number;
+}
+
+async function readTrackTypes(
+  reader: WebmReader,
+  tracks: Element,
+  withAudioTiming: boolean,
+): Promise<Map<number, TrackInfo>> {
+  const types = new Map<number, TrackInfo>();
   for await (const entry of children(reader, tracks)) {
     if (entry.id !== TRACK_ENTRY) continue;
     let number: number | undefined;
     let type: number | undefined;
+    let codec = "";
+    let delayMs = 0;
     for await (const field of children(reader, entry)) {
       if (field.id === TRACK_NUMBER) number = await reader.unsigned(field);
       if (field.id === TRACK_TYPE) type = await reader.unsigned(field);
+      if (withAudioTiming && field.id === CODEC_ID) codec = await reader.ascii(field);
+      if (withAudioTiming && field.id === CODEC_DELAY)
+        delayMs = (await reader.unsigned(field)) / 1e6;
     }
-    if (number !== undefined && type !== undefined) types.set(number, type);
+    if (number !== undefined && type !== undefined) types.set(number, { type, codec, delayMs });
   }
   return types;
 }
@@ -142,18 +194,38 @@ export interface WebmCoverage {
   readonly audioExpected: boolean;
 }
 
-export async function readWebmCoverage(file: Blob): Promise<WebmCoverage | null> {
+export interface OpusBlock {
+  readonly ptsMs: number;
+  readonly resolutionMs: number;
+  readonly durationMs: number;
+  readonly payload: Blob;
+}
+
+export async function readWebmCoverage(
+  file: Blob,
+  onOpusBlock?: (packet: OpusBlock) => Promise<void>,
+): Promise<WebmCoverage | null> {
   const reader = new WebmReader(file);
   const bounds = new Map<number, Bounds>();
-  let trackTypes = new Map<number, number>();
+  let trackTypes = new Map<number, TrackInfo>();
   let scale = DEFAULT_SCALE_NS;
   let clusterTime = 0;
 
   const recordBlock = async (element: Element): Promise<void> => {
-    const { track, offset } = await reader.block(element);
-    const type = trackTypes.get(track);
+    const { track, offset, payload, laced } = await reader.block(element);
+    const info = trackTypes.get(track);
+    const type = info?.type;
     if (type !== VIDEO && type !== AUDIO) return;
     const time = ((clusterTime + offset) * scale) / DEFAULT_SCALE_NS;
+    if (onOpusBlock && type === AUDIO) {
+      if (info?.codec !== "A_OPUS" || laced) throw new RangeError("Unsupported timing track");
+      await onOpusBlock({
+        ptsMs: time - info.delayMs,
+        resolutionMs: scale / DEFAULT_SCALE_NS,
+        durationMs: await reader.opusDuration(payload, requiredEnd(element)),
+        payload: file.slice(payload, requiredEnd(element)),
+      });
+    }
     const previous = bounds.get(type);
     bounds.set(type, {
       first: Math.min(previous?.first ?? time, time),
@@ -179,7 +251,7 @@ export async function readWebmCoverage(file: Blob): Promise<WebmCoverage | null>
           }
           break;
         case TRACKS:
-          trackTypes = await readTrackTypes(reader, element);
+          trackTypes = await readTrackTypes(reader, element, onOpusBlock !== undefined);
           break;
         case TIMESTAMP:
           clusterTime = await reader.unsigned(element);
@@ -201,6 +273,6 @@ export async function readWebmCoverage(file: Blob): Promise<WebmCoverage | null>
   return {
     video: bounds.get(VIDEO) ?? null,
     audio: bounds.get(AUDIO) ?? null,
-    audioExpected: [...trackTypes.values()].includes(AUDIO),
+    audioExpected: [...trackTypes.values()].some((info) => info.type === AUDIO),
   };
 }

@@ -1,5 +1,7 @@
 // TJ-ARCH-MOB-001 compliant
+
 import type { RealtimeRoom } from "@know-meet/application";
+import type { MeetingCaptureClock } from "@know-meet/domain";
 import type { CompositeRecorder, RecordingLibrary } from "../../infrastructure/recording";
 
 /**
@@ -12,5 +14,9 @@ export interface RecordingsServices {
    * Builds the local recorder for one meeting room. `roomCode` is read when a recording
    * starts. Call it once per page: the library asks the latest recorder what it is writing.
    */
-  readonly createRecorder: (room: RealtimeRoom, roomCode: () => string | null) => CompositeRecorder;
+  readonly createRecorder: (
+    room: RealtimeRoom,
+    roomCode: () => string | null,
+    getClock?: () => MeetingCaptureClock | null,
+  ) => CompositeRecorder;
 }
