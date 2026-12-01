@@ -125,6 +125,29 @@ export async function installReleasedWriter(context: BrowserContext) {
     if (!asset) throw Error(`Unknown released fixture resource ${file}`);
     await route.fulfill(asset);
   });
+  async function writerOnPage(page: Page) {
+    if (new URL(page.url()).origin !== origin) {
+      throw blocked("released writer requires the packaged origin");
+    }
+    const factory = await page.evaluateHandle(async (prefix) => {
+      const module = await import(`${location.origin + prefix}store.js`);
+      return module.createLocalTranscriptStore() as {
+        save(owner: string, entry: LegacyEntry, lines: LegacyLine[]): Promise<void>;
+        remove(owner: string, id: string): Promise<void>;
+        list(owner: string): Promise<LegacyEntry[]>;
+        readLines(owner: string, id: string): Promise<LegacyLine[]>;
+      };
+    }, prefix);
+    return {
+      save: (owner: string, entry: LegacyEntry, lines: LegacyLine[]) =>
+        factory.evaluate((w, p) => w.save(p.owner, p.entry, p.lines), { owner, entry, lines }),
+      remove: (owner: string, id: string) =>
+        factory.evaluate((w, p) => w.remove(p.owner, p.id), { owner, id }),
+      list: (owner: string) => factory.evaluate((w, scope) => w.list(scope), owner),
+      readLines: (owner: string, id: string) =>
+        factory.evaluate((w, p) => w.readLines(p.owner, p.id), { owner, id }),
+    };
+  }
   const cache = new Map<string, BlobAsset>();
   async function releasedPage(page: Page, cacheOnly = false, pathname = "/history") {
     await page.route("**/*", async (route) => {
@@ -160,27 +183,11 @@ export async function installReleasedWriter(context: BrowserContext) {
     // Mount the pinned original application and call its original writer through a
     // separate test import. The original app itself never receives a fixture API.
     await page.goto(pathname);
-    const factory = await page.evaluateHandle(async (prefix) => {
-      const module = await import(`${location.origin + prefix}store.js`);
-      return module.createLocalTranscriptStore() as {
-        save(owner: string, entry: LegacyEntry, lines: LegacyLine[]): Promise<void>;
-        remove(owner: string, id: string): Promise<void>;
-        list(owner: string): Promise<LegacyEntry[]>;
-        readLines(owner: string, id: string): Promise<LegacyLine[]>;
-      };
-    }, prefix);
-    return {
-      save: (owner: string, entry: LegacyEntry, lines: LegacyLine[]) =>
-        factory.evaluate((w, p) => w.save(p.owner, p.entry, p.lines), { owner, entry, lines }),
-      remove: (owner: string, id: string) =>
-        factory.evaluate((w, p) => w.remove(p.owner, p.id), { owner, id }),
-      list: (owner: string) => factory.evaluate((w, scope) => w.list(scope), owner),
-      readLines: (owner: string, id: string) =>
-        factory.evaluate((w, p) => w.readLines(p.owner, p.id), { owner, id }),
-    };
+    return writerOnPage(page);
   }
   return {
     releasedPage,
+    writerOnPage,
     identity: {
       revision,
       pglite: version,
