@@ -94,7 +94,7 @@ export async function verifyShortHistoryRead(page: Page, info: TestInfo) {
         if (!sample.readyAt) sample.readyAt = performance.now();
         requestAnimationFrame(() => {
           const entry = list.querySelector<HTMLButtonElement>(
-            `[role="grid"] [role="row"][data-history-id="${id}"] button[data-testid="km-history-entry-open"]`,
+            `[role="grid"] [data-testid="km-history-entry"][data-history-id="${id}"] button[data-testid="km-history-entry-open"]`,
           );
           if (sample.visibleAt || document.visibilityState !== "visible" || !list.isConnected)
             return;

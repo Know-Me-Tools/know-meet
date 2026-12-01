@@ -156,7 +156,10 @@ test("H-16 @history-workspace save, cold History search and direct sources, plus
       await page.goBack();
       await expect(chosen).toBeFocused();
       await expect(scan(page)).toHaveValue(marker);
-      await results.getByRole("button", { name: "Clear search", exact: true }).click();
+      await page
+        .getByRole("complementary", { name: "Meeting history", exact: true })
+        .getByRole("button", { name: "Clear search", exact: true })
+        .click();
       await expect(scan(page)).toBeFocused();
       expect(
         Math.abs((await browse.evaluate((el) => el.scrollTop)) - browseTop),

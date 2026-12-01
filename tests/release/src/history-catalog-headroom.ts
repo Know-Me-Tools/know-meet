@@ -99,18 +99,23 @@ const expectedLines = (records: readonly LegacyLine[]) =>
     line.gap ? "t" : "f",
   ]);
 
-async function openHeadroomAnchor(page: Page) {
+async function openHeadroomPage(page: Page, purpose: "observer" | "released-writer") {
   const url = new URL("/__history_fixture__/headroom-anchor", historyEvidenceOrigin()).href;
+  // The released document and worker have no COEP header.
+  const headers: Record<string, string> =
+    purpose === "observer"
+      ? {
+          "Cross-Origin-Opener-Policy": "same-origin",
+          "Cross-Origin-Embedder-Policy": "require-corp",
+        }
+      : {};
   await page.route(
     url,
     (route) =>
       route.fulfill({
         contentType: "text/html",
         body: "<!doctype html><title>Native headroom observer</title>",
-        headers: {
-          "Cross-Origin-Opener-Policy": "same-origin",
-          "Cross-Origin-Embedder-Policy": "require-corp",
-        },
+        headers,
       }),
     { times: 1 },
   );
@@ -182,7 +187,7 @@ export async function witnessNativeHeadroom(
       // Close all live IndexedDB clients and their browser before limiting the
       // next flush. A hot profile could reuse earlier native space allowances.
       const anchor = await reopen();
-      await openHeadroomAnchor(anchor);
+      await openHeadroomPage(anchor, "observer");
       expect(await storageLeaders(anchor)).toEqual([]);
       const baseline = await catalogFileSizes(anchor);
       expect(Object.values(baseline).some((size) => size > 0)).toBe(true);
@@ -192,9 +197,11 @@ export async function witnessNativeHeadroom(
       const candidate = await context.newPage();
       const cdp = await context.newCDPSession(anchor);
       let observer: Awaited<ReturnType<typeof observeDestinationQuota>> | undefined;
+      let releasedUi: Page | undefined;
       let faultSet = false;
       try {
-        const old = await release.releasedPage(writer);
+        await openHeadroomPage(writer, "released-writer");
+        const old = await release.writerOnPage(writer);
         try {
           expect(await old.readLines(ledger.owner, growth.id)).toEqual(volume);
         } catch (error) {
@@ -215,7 +222,8 @@ export async function witnessNativeHeadroom(
         const applied = await cdp.send("Storage.getUsageAndQuota", { origin });
         expect(applied.overrideActive).toBe(true);
         expect(applied.quota).toBe(quotaSize);
-        // The cold destination starts only after Chromium confirms the cap.
+        // Expire Chromium's 30-second IndexedDB bucket allowance before starting the destination.
+        await new Promise<void>((resolve) => setTimeout(resolve, 31_000));
         const capped = await storageLeaders(anchor);
         expect(capped).toEqual(mounted);
         await info.attach(`${label}-source-before-cap`, {
@@ -308,13 +316,17 @@ export async function witnessNativeHeadroom(
         await expect(
           candidate.getByRole("status").filter({ hasText: /Migration paused|older transcripts/i }),
         ).toBeVisible();
-        await writer.getByRole("button", { name: "Open local transcripts", exact: true }).click();
-        const original = writer.getByRole("listitem").filter({ hasText: revision.label });
+        // The released History page opens the destination store on mount.
+        const ui = await context.newPage();
+        releasedUi = ui;
+        await release.releasedPage(ui);
+        await ui.getByRole("button", { name: "Open local transcripts", exact: true }).click();
+        const original = ui.getByRole("listitem").filter({ hasText: revision.label });
         await original.getByRole("button", { name: "Open transcript", exact: true }).click();
         await expect(original.getByText(beforeMarker, { exact: false })).toBeVisible();
         const before = await old.readLines(ledger.owner, revision.id);
         expect(before).toEqual(lines(beforeMarker));
-        const toRemove = writer.getByRole("listitem").filter({ hasText: removal.label });
+        const toRemove = ui.getByRole("listitem").filter({ hasText: removal.label });
         let update: Awaited<ReturnType<typeof witnessReleasedWrite>> | undefined;
         let deletion: Awaited<ReturnType<typeof witnessReleasedWrite>>;
         try {
@@ -325,7 +337,7 @@ export async function witnessNativeHeadroom(
             expectedLines(lines(afterMarker)),
           );
           deletion = await witnessReleasedWrite(
-            writer,
+            ui,
             "delete",
             ledger.owner,
             removal.id,
@@ -359,6 +371,7 @@ export async function witnessNativeHeadroom(
           quotaSize - Math.max(warmUsage.usage, effective.usage),
         );
 
+        await ui.close();
         await writer.close();
         await candidate.close();
         await nativeQuota.close();
@@ -462,7 +475,9 @@ export async function witnessNativeHeadroom(
       } finally {
         try {
           await observer?.close();
-          await Promise.all([writer, candidate].map((page) => page.close().catch(() => undefined)));
+          await Promise.all(
+            [writer, candidate, releasedUi].map((page) => page?.close().catch(() => undefined)),
+          );
         } finally {
           try {
             if (faultSet) {
