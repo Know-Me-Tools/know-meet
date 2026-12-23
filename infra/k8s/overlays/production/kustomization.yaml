@@ -15,11 +15,11 @@ resources:
 # nothing else in this block. Never `latest`.
 images:
   - name: ghcr.io/know-me-tools/know-meet-web
-    newTag: 1c5bc289336a71237c265808cbf795cdce66a85c
-    digest: sha256:2c79be81ad16e0211d5ca496548354a3fefe46d6e36d123813e079aeaaf36a5f
+    newTag: b5b9e8b444c4c33c7f52f7477b58c6227b22f463
+    digest: sha256:9f289261ae9e4337934f88efbbd134f51f88f06c6329c2cb662c3cb6b12809b7
   - name: ghcr.io/know-me-tools/know-meet-token-service
-    newTag: 1c5bc289336a71237c265808cbf795cdce66a85c
-    digest: sha256:20ab5cb4ee1e114667330f7722ea5b8a715e4f70ecc4557d26cd80c8db60c26e
+    newTag: b5b9e8b444c4c33c7f52f7477b58c6227b22f463
+    digest: sha256:aa95fe94ab5d1e59b8e23ca856e9363997390b6f3f3f4c3a98ae398a93926817
 
 # Copies each generated header value (security-headers.yaml, a local-config ConfigMap that
 # kustomize reads but does not emit) into the ResponseHeaderModifier of every HTTPS rule.
