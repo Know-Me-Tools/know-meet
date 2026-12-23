@@ -6,6 +6,7 @@
 // root carries `km-screen-join` in every state. The lobby is keyed by code so a new code
 // (from the not-found form) starts a fresh lobby.
 import { parseRoomCode } from "@know-meet/domain";
+import { Toaster } from "@know-meet/ui/components/toast";
 import { readLobbyLocation } from "../guest-meeting/meeting-routes";
 import { useHashRoute } from "../shared/use-hash-route";
 import { LobbyView } from "./lobby/lobby-view";
@@ -22,11 +23,13 @@ export function JoinScreen() {
   })();
 
   return (
-    <div
-      data-testid="km-screen-join"
-      className="mx-auto w-full max-w-[1120px] px-s5 pt-s5 pb-s8 max-bp768:px-s4"
-    >
-      {content}
-    </div>
+    <Toaster>
+      <div
+        data-testid="km-screen-join"
+        className="mx-auto w-full max-w-[1120px] px-s5 pt-s5 pb-s8 max-bp768:px-s4"
+      >
+        {content}
+      </div>
+    </Toaster>
   );
 }

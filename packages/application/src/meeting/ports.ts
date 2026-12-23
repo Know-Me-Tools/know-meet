@@ -59,7 +59,10 @@ export type TokenRequestError =
  * network failure or 5xx to connection-lost. It never throws for those cases.
  */
 export interface TokenIssuer {
-  createMeeting(signal?: AbortSignal): Promise<Result<RoomCode, CreateMeetingError>>;
+  createMeeting(
+    signal?: AbortSignal,
+    namedRoom?: RoomCode,
+  ): Promise<Result<RoomCode, CreateMeetingError>>;
   requestToken(
     request: TokenRequest,
     signal?: AbortSignal,

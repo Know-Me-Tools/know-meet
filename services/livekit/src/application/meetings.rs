@@ -78,6 +78,19 @@ impl MeetingService {
         Err(MeetingError::CapacityExceeded)
     }
 
+    /// Explicit named admission, under the same store capacity and per-owner limits.
+    /// Duplicate insertion is idempotent; an expired admission is recreated under the same ID.
+    pub fn create_named_meeting(&self, room: RoomCode, owner: IpAddr, now: Instant) -> Result<RoomCode, MeetingError> {
+        if RoomCode::parse_named(room.as_str()).is_none() {
+            return Err(MeetingError::NotFound);
+        }
+        match self.codes.insert(room.clone(), owner, now) {
+            Ok(()) | Err(StoreError::Duplicate) => Ok(room),
+            Err(StoreError::Full) => Err(MeetingError::CapacityExceeded),
+            Err(StoreError::OwnerLimit { retry_after }) => Err(MeetingError::TooManyLiveMeetings { retry_after }),
+        }
+    }
+
     /// Issues a token only for a code that is stored and unexpired. Any other input,
     /// well-formed or not, is `NotFound`; nothing is signed for it.
     pub fn issue_token(&self, code: &str, name: &str, now: Instant) -> Result<TokenGrant, MeetingError> {
@@ -169,6 +182,24 @@ mod tests {
             assert!(matches!(service.issue_token(room, "Guest A", now), Err(MeetingError::NotFound)));
         }
         assert!(issuer.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn expired_named_admission_is_recreated_under_the_identical_room_id() {
+        let (service, issuer) = service(10);
+        let now = Instant::now();
+        let room = RoomCode::parse_named("km-room-team-planning").unwrap();
+        assert_eq!(service.create_named_meeting(room.clone(), owner(), now).unwrap(), room);
+        assert!(matches!(service.issue_token(room.as_str(), "A", now + UNUSED_TTL), Err(MeetingError::NotFound)));
+        let later = now + UNUSED_TTL;
+        assert_eq!(service.create_named_meeting(room.clone(), owner(), later).unwrap(), room);
+        let first = service.issue_token(room.as_str(), "A", later).unwrap();
+        assert_eq!(first.room, room);
+        let after_used = later + USED_TTL;
+        assert!(matches!(service.issue_token(room.as_str(), "B", after_used), Err(MeetingError::NotFound)));
+        assert_eq!(service.create_named_meeting(room.clone(), owner(), after_used).unwrap(), room);
+        assert_eq!(service.issue_token(room.as_str(), "B", after_used).unwrap().room, room);
+        assert_eq!(issuer.0.lock().unwrap().as_slice(), [room.as_str(), room.as_str()]);
     }
 
     #[test]

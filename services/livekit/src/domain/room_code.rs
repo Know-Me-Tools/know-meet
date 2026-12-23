@@ -1,9 +1,11 @@
-//! Room codes: `km-xxx-xxx` over `[a-z0-9]`, generated only by this service.
+//! Temporary room codes (`km-xxx-xxx`) and explicit reusable names (`km-room-<slug>`).
 //!
 //! 36^6 (about 2.18 billion) codes. Guessing is bounded by the per-client rate
 //! limit, not by the code space alone.
 
 const PREFIX: &str = "km-";
+const NAMED_PREFIX: &str = "km-room-";
+const NAMED_SLUG_MAX: usize = 48;
 const ALPHABET: &[u8; 36] = b"abcdefghijklmnopqrstuvwxyz0123456789";
 const ALPHABET_LEN: u8 = 36;
 /// Largest multiple of 36 that fits in a byte (7 * 36). Bytes at or above it are
@@ -45,9 +47,19 @@ impl RoomCode {
         Ok(Self(code))
     }
 
-    /// Accepts only the exact `km-xxx-xxx` shape (lowercase). Anything else is not a code.
+    /// Accepts only generated-code shape or a canonical explicitly named-room identifier.
     pub fn parse(input: &str) -> Option<Self> {
-        is_well_formed(input).then(|| Self(input.to_owned()))
+        if is_well_formed(input) { Some(Self(input.to_owned())) } else { Self::parse_named(input) }
+    }
+
+    /// Named admission is separate from random-code generation. Never accepts a temporary code.
+    pub fn parse_named(input: &str) -> Option<Self> {
+        let slug = input.strip_prefix(NAMED_PREFIX)?;
+        if slug.is_empty() || slug.len() > NAMED_SLUG_MAX { return None; }
+        let valid = slug.split('-').all(|part| {
+            !part.is_empty() && part.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        });
+        valid.then(|| Self(input.to_owned()))
     }
 
     pub fn as_str(&self) -> &str {

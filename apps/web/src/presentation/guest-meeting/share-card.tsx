@@ -48,7 +48,7 @@ export function ShareCard({ code, line, announce, heading, className }: ShareCar
           size="icon"
           type="button"
           aria-label="Copy join link"
-          onClick={() => copyJoinLink(code, announce)}
+          onClick={() => copyJoinLink(code)}
         >
           <KmIcon name="link" />
         </Button>

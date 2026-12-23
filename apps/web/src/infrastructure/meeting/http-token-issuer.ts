@@ -6,7 +6,14 @@ import type {
   TokenRequest,
   TokenRequestError,
 } from "@know-meet/application";
-import { err, meetingErrors, ok, type Result, type RoomCode } from "@know-meet/domain";
+import {
+  err,
+  isNamedRoomCode,
+  meetingErrors,
+  ok,
+  type Result,
+  type RoomCode,
+} from "@know-meet/domain";
 import { decodeCreatedMeeting, decodeCredentials, parseRetryAfter } from "./token-wire.ts";
 
 const MEETINGS_ENDPOINT = "/api/meetings";
@@ -88,11 +95,22 @@ export function createHttpTokenIssuer(options: HttpTokenIssuerOptions = {}): Tok
 
   async function createMeeting(
     signal?: AbortSignal,
+    namedRoom?: RoomCode,
   ): Promise<Result<RoomCode, CreateMeetingError>> {
-    const response = await post(fetchFn, MEETINGS_ENDPOINT, {}, signal);
+    if (namedRoom !== undefined && !isNamedRoomCode(namedRoom))
+      return err(meetingErrors.connectionLost());
+    const response = await post(
+      fetchFn,
+      MEETINGS_ENDPOINT,
+      namedRoom === undefined ? {} : { namedRoom },
+      signal,
+    );
     if (response?.status !== STATUS_CREATED) return err(createFailure(response));
     const code = decodeCreatedMeeting(await readJson(response));
-    return code === null ? err(meetingErrors.connectionLost()) : ok(code);
+    if (code === null || (namedRoom === undefined ? isNamedRoomCode(code) : code !== namedRoom)) {
+      return err(meetingErrors.connectionLost());
+    }
+    return ok(code);
   }
 
   async function requestToken(

@@ -20,7 +20,7 @@ use super::client_addr::client_address;
 use super::error::ApiError;
 use super::guards::{is_json, origin_allowed};
 use crate::application::{MeetingService, RateLimiter, bucket_key};
-use crate::domain::Decision;
+use crate::domain::{Decision, RoomCode};
 
 pub const MAX_BODY_BYTES: usize = 4096;
 
@@ -59,10 +59,12 @@ struct CreatedMeeting<'a> {
     code: &'a str,
 }
 
-/// `POST /api/meetings` takes an empty object and nothing else.
+/// Empty body object creates a temporary code; namedRoom opts into a canonical reusable name.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CreateMeetingBody {}
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct CreateMeetingBody {
+    named_room: Option<String>,
+}
 
 #[derive(Deserialize)]
 struct TokenBody {
@@ -89,14 +91,20 @@ pub async fn health() -> Response {
 
 pub async fn create_meeting(State(state): State<AppState>, request: Request) -> Result<Response, ApiError> {
     let (client, body) = gate(&state.0, request).await?;
-    serde_json::from_slice::<CreateMeetingBody>(&body).map_err(|_| ApiError::InvalidRequest(BODY_MESSAGE))?;
+    let input = serde_json::from_slice::<CreateMeetingBody>(&body).map_err(|_| ApiError::InvalidRequest(BODY_MESSAGE))?;
+    let named = input.named_room.as_deref().map(|name| {
+        RoomCode::parse_named(name).ok_or(ApiError::InvalidRequest("Use a valid canonical reusable room name."))
+    }).transpose()?;
     let owner = bucket_key(client);
     let now = Instant::now();
     if let Decision::Limited { retry_after } = state.0.meeting_limiter.check(owner, now) {
         tracing::info!(event = "request_refused", code = "rate-limited", limit = "meeting-creation");
         return Err(ApiError::rate_limited(retry_after));
     }
-    let code = state.0.meetings.create_meeting(owner, now).map_err(log_failure)?;
+    let code = match named {
+        Some(room) => state.0.meetings.create_named_meeting(room, owner, now),
+        None => state.0.meetings.create_meeting(owner, now),
+    }.map_err(log_failure)?;
     tracing::info!(event = "meeting_created");
     Ok(success(StatusCode::CREATED, CreatedMeeting { code: code.as_str() }))
 }

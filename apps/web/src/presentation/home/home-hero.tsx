@@ -14,6 +14,7 @@ import { useStartMeeting } from "../guest-meeting/use-start-meeting";
 import { displayClass, eyebrowClass, ledeClass } from "../public-shared/ui-classes";
 import { HomeJoinForm } from "./home-join-form";
 import { MiniRoom } from "./mini-room";
+import { NamedRoomForm } from "./named-room-form";
 
 export function HomeHero() {
   const { busy, error, start } = useStartMeeting();
@@ -51,6 +52,7 @@ export function HomeHero() {
           No account needed. Guests start and join meetings in the browser.
         </p>
         <HomeJoinForm />
+        <NamedRoomForm />
       </div>
       <MiniRoom />
     </section>

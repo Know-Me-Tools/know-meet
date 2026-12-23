@@ -192,3 +192,20 @@ test("the abort signal reaches fetch, and an abort resolves to connection-lost",
   assert.equal(seen[0], controller.signal);
   assert.deepEqual(result, { ok: false, error: { code: "connection-lost" } });
 });
+
+test("explicit named creation accepts only the identical canonical response", async () => {
+  const named = parseRoomCode("km-room-asset-planning");
+  assert.ok(named);
+  const exact = stub(() => json(201, { ok: true, data: { code: named } }));
+  assert.deepEqual(await exact.issuer.createMeeting(undefined, named), { ok: true, value: named });
+  assert.deepEqual(JSON.parse(String(exact.calls[0]?.init?.body)), { namedRoom: named });
+  assert.deepEqual(await exact.issuer.createMeeting(), {
+    ok: false,
+    error: { code: "connection-lost" },
+  });
+  const wrong = stub(() => json(201, { ok: true, data: { code: "km-room-other" } }));
+  assert.deepEqual(await wrong.issuer.createMeeting(undefined, named), {
+    ok: false,
+    error: { code: "connection-lost" },
+  });
+});

@@ -70,6 +70,34 @@ describe("join", () => {
     assert.deepEqual(issuer.tokenRequests(), [{ code: ISSUED, displayName: "Sam" }]);
   });
 
+  it("re-admits a cold named room once before requesting the same room token", async () => {
+    const { issuer, room, meeting } = setup();
+    const code = roomCode("km-room-asset-planning");
+    const first = await meeting.join(joinRequest({ code }));
+    assert.ok(first.ok);
+    assert.equal(first.value.code, code);
+    assert.deepEqual(
+      issuer.tokenRequests().map((r) => r.code),
+      [code, code],
+    );
+    assert.equal(room.connectCalls()[0]?.room, code);
+    const next = await meeting.start(undefined, code);
+    assert.deepEqual(next, { ok: true, value: code });
+    assert.equal(issuer.issued().filter((v) => v === code).length, 1);
+  });
+
+  it("does not create a named room after a forbidden token response", async () => {
+    const { issuer, room, meeting } = setup();
+    const code = roomCode("km-room-private-fixture");
+    issuer.failNextToken(meetingErrors.forbidden());
+    assert.deepEqual(await meeting.join(joinRequest({ code })), {
+      ok: false,
+      error: { code: "forbidden" },
+    });
+    assert.equal(issuer.issued().includes(code), false);
+    assert.equal(room.connectCalls().length, 0);
+  });
+
   it("reports meeting-not-found for a code never issued and does not connect", async () => {
     const { issuer, room, meeting } = setup();
     const result = await meeting.join(joinRequest({ code: NEVER_ISSUED }));

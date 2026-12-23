@@ -5,6 +5,7 @@ import {
   isInRoom,
   type LocalParticipant,
   parseDisplayName,
+  parseNamedRoomName,
   parseRoomCode,
   toParticipantIdentity,
   withLocalTrackMuted,
@@ -19,9 +20,33 @@ describe("parseRoomCode", () => {
     assert.equal(parseRoomCode("  KM-4FQ-82X\n"), "km-4fq-82x");
   });
 
+  it("accepts canonical named room codes, never arbitrary names", () => {
+    assert.equal(parseRoomCode("km-room-asset-planning"), "km-room-asset-planning");
+    assert.equal(parseRoomCode("  KM-ROOM-ASSET-PLANNING  "), "km-room-asset-planning");
+    for (const bad of [
+      "asset-planning",
+      "km-room-",
+      "km-room-a--b",
+      "km-room-a/b",
+      `km-room-${"a".repeat(49)}`,
+    ]) {
+      assert.equal(parseRoomCode(bad), null);
+    }
+  });
+
   it("rejects anything else", () => {
     for (const value of ["", "km-4fq-82", "km-4fq-82xx", "xx-4fq-82x", "km_4fq_82x", 42, null]) {
       assert.equal(parseRoomCode(value), null, `rejects ${String(value)}`);
+    }
+  });
+});
+
+describe("parseNamedRoomName", () => {
+  it("normalizes explicit names once and rejects unsafe input", () => {
+    assert.equal(parseNamedRoomName("  ASSET   Planning  "), "km-room-asset-planning");
+    assert.equal(parseNamedRoomName("km-room-asset-planning"), "km-room-asset-planning");
+    for (const bad of ["", "km-room-", "a--b", "a/b", "K", "a".repeat(49)]) {
+      assert.equal(parseNamedRoomName(bad), null);
     }
   });
 });

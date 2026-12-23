@@ -180,7 +180,13 @@ export {
   toParticipantIdentity,
   withLocalTrackMuted,
 } from "./meeting/participant.ts";
-export { parseRoomCode, type RoomCode } from "./meeting/room-code.ts";
+export {
+  isNamedRoomCode,
+  NAMED_ROOM_MAX_LENGTH,
+  parseNamedRoomName,
+  parseRoomCode,
+  type RoomCode,
+} from "./meeting/room-code.ts";
 export { type Capability, mergeCapabilities } from "./notes/capability.ts";
 export type { Note } from "./notes/note.ts";
 export { err, ok, type Result } from "./shared/result.ts";

@@ -7,7 +7,12 @@
 // the camera and microphone. The device pickers list the room's device list, which the
 // lazy room keeps before any connection (wc05); it is re-read once the preview has
 // permission, because only then does the browser give device labels.
-import type { DeviceId, MediaDevice, TrackKind } from "@know-meet/domain";
+import {
+  type DeviceId,
+  isNamedRoomCode,
+  type MediaDevice,
+  type TrackKind,
+} from "@know-meet/domain";
 import { useEffect } from "react";
 import { deviceChanged } from "../../guest-meeting/devices/device-copy";
 import { deviceLabel, shownDeviceId } from "../../guest-meeting/devices/device-options";
@@ -67,7 +72,15 @@ export function LobbyView({ code, role }: LobbyViewProps) {
             Meeting {code}
           </h1>
         </div>
-        <ShareCard code={code} line={LOBBY_COPY.shareLine} announce={announce} />
+        <ShareCard
+          code={code}
+          line={
+            isNamedRoomCode(code)
+              ? "Reusable named room. Share this exact name or link for future meetings. Anyone who knows the name can join."
+              : LOBBY_COPY.shareLine
+          }
+          announce={announce}
+        />
         <LobbyJoinForm name={name} outcome={outcome} onJoin={join} />
       </section>
       <LiveStatus message={message} />
