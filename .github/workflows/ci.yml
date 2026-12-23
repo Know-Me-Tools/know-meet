@@ -32,6 +32,8 @@ jobs:
     name: repo rules, typecheck, test, build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      native: ${{ steps.scope.outputs.native }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,6 +43,11 @@ jobs:
         with:
           node-version-file: package.json
           cache: pnpm
+      - name: Native qualification scope
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node tooling/repo-rules/src/native-ci-scope.ts "$GITHUB_OUTPUT" "$GITHUB_EVENT_NAME" "$BASE_SHA" "$GITHUB_SHA"
       - run: pnpm install --frozen-lockfile
       - name: Toolchain pins
         run: pnpm run verify:toolchain --only node,pnpm,typescript
@@ -56,8 +63,34 @@ jobs:
       - name: Build
         run: pnpm exec turbo run build ${AFFECTED:+"$AFFECTED"}
 
-  rust:
-    name: cargo clippy (zero warnings), test, bff build
+  # The required check keeps its exact public name. All Rust workspace members,
+  # including Tauri, are linted and tested on Linux x86-64; native-sensitive
+  # changes additionally require the original macOS lane.
+  linux-rust:
+    name: Linux x86-64 Rust workspace and BFF
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Linux Tauri system dependencies (same as desktop release)
+        run: |
+          test "$(uname -m)" = x86_64
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - name: Install pinned Rust from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo build -p bff --locked
+
+  native-rust:
+    name: macOS Rust workspace and BFF
+    needs: rules
+    if: needs.rules.outputs.native == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -73,11 +106,34 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build -p bff --locked
 
+  rust:
+    name: cargo clippy (zero warnings), test, bff build
+    needs: [rules, linux-rust, native-rust]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require real Linux qualification and native qualification where applicable
+        env:
+          RULES_RESULT: ${{ needs.rules.result }}
+          LINUX_RESULT: ${{ needs.linux-rust.result }}
+          NATIVE_REQUIRED: ${{ needs.rules.outputs.native }}
+          NATIVE_RESULT: ${{ needs.native-rust.result }}
+        run: |
+          test "$RULES_RESULT" = success
+          test "$LINUX_RESULT" = success
+          case "$NATIVE_REQUIRED:$NATIVE_RESULT" in
+            true:success|false:skipped) ;;
+            *) echo "::error::Native qualification did not match the approved scope"; exit 1 ;;
+          esac
+
   # macOS arm64, the golden host: the goldens and the pixel-measured text-contrast gate
   # (textContrastGuideline) are rendered on Apple Silicon. Linux rasterizes text
   # differently, so every golden and 47 contrast checks failed there on unchanged code.
   flutter:
     name: flutter analyze (zero infos), test
+    needs: rules
+    if: needs.rules.outputs.native == 'true'
     runs-on: macos-latest
     timeout-minutes: 20
     steps:

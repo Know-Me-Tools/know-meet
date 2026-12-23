@@ -1,0 +1,7 @@
+- [x] Confirm runner acquisition failure from both cancelled attempts; no compiler or test ran.
+- [x] Preserve branch rules and exact required check; add required Linux workspace qualification.
+- [x] Preserve original macOS Rust and Flutter scenarios for native-sensitive PRs and main.
+- [x] Add deterministic positive and negative scope fixtures and strict result gate.
+- [x] Verify actionlint, repository rules, strict OpenSpec, TypeScript and 3 native-scope unit tests; 10 direct shell cases prove the status gate rejects failed, cancelled, missing or mismatched evidence.
+- [ ] Verify actual new Linux job and required status gate on PR.
+- [ ] Merge only by operator after normal checks.
