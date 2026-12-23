@@ -14,6 +14,7 @@ import { CODE_EXAMPLE, startErrorCopy } from "../../guest-meeting/meeting-copy";
 import { lobbyHash } from "../../guest-meeting/meeting-routes";
 import { useStartMeeting } from "../../guest-meeting/use-start-meeting";
 import { codeProblem } from "../../home/code-problem";
+import { NamedRoomForm } from "../../home/named-room-form";
 import { describedBy, FormField } from "../../public-shared/form-field";
 import { CODE_MAX_LENGTH, normalizeCode } from "../../public-shared/join-code";
 import { h1Class } from "../../public-shared/ui-classes";
@@ -103,6 +104,7 @@ export function MeetingNotFoundView({ tried }: { readonly tried: string }) {
         </p>
       </div>
       <CodeRetryForm tried={tried} />
+      <NamedRoomForm />
       {error === null ? null : (
         <ErrorCard copy={startErrorCopy(error)} className="w-full text-left" />
       )}

@@ -59,12 +59,17 @@
     text-underline-offset: 3px;
   }
 
-  /* Clickable things show the hand (operator 2026-11-21). Tailwind 4's preflight leaves
-     buttons on the default arrow; this base rule restores the pointer for every enabled
-     control. Utilities sit in a later layer, so `disabled:cursor-not-allowed` still wins. */
-  button:not(:disabled):not([aria-disabled="true"]),
-  [role="button"]:not([aria-disabled="true"]),
-  [role="tab"],
+  /* Enabled buttons consistently show the hand, even when a component utility
+     would otherwise take precedence. Do not override disabled or inert controls. */
+  :is(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):not([data-disabled]):not(
+    :where([inert], [inert] *)
+  ) {
+    /* biome-ignore lint/complexity/noImportantStyles: Enabled button affordance must override ordinary cursor utilities; disabled and inert controls are excluded. */
+    cursor: pointer !important;
+  }
+
+  /* Other interactive elements retain the normal cascade and specialized cursors. */
+  [role="tab"]:not([aria-disabled="true"]):not([data-disabled]),
   [role="menuitem"],
   [role="option"],
   a[href],

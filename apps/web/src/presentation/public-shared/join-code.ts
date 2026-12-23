@@ -5,7 +5,7 @@
 const CODE_PATTERN = /^km-[a-z0-9]{3}-[a-z0-9]{3}$/;
 
 export const CODE_EXAMPLE = "km-4fq-82x";
-export const CODE_MAX_LENGTH = 20;
+export const CODE_MAX_LENGTH = 56;
 
 /** Trims, lower-cases and drops inner spaces, as the prototype does. */
 export function normalizeCode(value: string): string {

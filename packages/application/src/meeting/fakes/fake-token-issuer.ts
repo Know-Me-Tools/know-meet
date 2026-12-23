@@ -1,5 +1,6 @@
 import {
   err,
+  isNamedRoomCode,
   meetingErrors,
   ok,
   parseRoomCode,
@@ -45,10 +46,15 @@ export function createFakeTokenIssuer(options: FakeTokenIssuerOptions = {}): Fak
     failNextToken: (error) => {
       nextTokenFailure = error;
     },
-    createMeeting: async () => {
+    createMeeting: async (_signal, namedRoom) => {
       const failure = nextCreateFailure;
       nextCreateFailure = null;
       if (failure !== null) return err(failure);
+      if (namedRoom !== undefined) {
+        if (!isNamedRoomCode(namedRoom)) return err(meetingErrors.connectionLost());
+        if (!issued.includes(namedRoom)) issued = [...issued, namedRoom];
+        return ok(namedRoom);
+      }
       const code = parseRoomCode(fakeCode(issued.length + 1));
       if (code === null) return err(meetingErrors.connectionLost());
       issued = [...issued, code];

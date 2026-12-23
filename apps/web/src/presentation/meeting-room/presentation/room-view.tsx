@@ -251,7 +251,7 @@ export function RoomView({
               />
             </>
           }
-          onCopyLink={() => copyJoinLink(code, announce)}
+          onCopyLink={() => copyJoinLink(code)}
           onLeave={onLeave}
         />
         {canShowCaptions ? null : (

@@ -3,6 +3,7 @@ import {
   type DeviceChoice,
   err,
   isInRoom,
+  isNamedRoomCode,
   isTrackMuted,
   meetingErrors,
   ok,
@@ -54,7 +55,7 @@ export type JoinError = TokenRequestError | ConnectError;
 /** Start, join, leave and mute, expressed only against the two ports. */
 export interface MeetingUseCases {
   /** Asks the token service for a new room code. Connects nothing. */
-  start(signal?: AbortSignal): Promise<Result<RoomCode, CreateMeetingError>>;
+  start(signal?: AbortSignal, namedRoom?: RoomCode): Promise<Result<RoomCode, CreateMeetingError>>;
   /**
    * Checks the code and name, asks for a token, connects with the chosen devices, then turns
    * on the ones the guest left on.
@@ -70,7 +71,7 @@ const DEVICE_KINDS: readonly TrackKind[] = ["microphone", "camera"];
 
 export function createMeetingUseCases(ports: MeetingPorts): MeetingUseCases {
   return {
-    start: (signal) => ports.issuer.createMeeting(signal),
+    start: (signal, namedRoom) => ports.issuer.createMeeting(signal, namedRoom),
     join: (request, signal) => joinMeeting(ports, request, signal),
     leave: () => ports.room.disconnect(),
     setMuted: (kind, muted) => setMuted(ports.room, kind, muted),
@@ -87,7 +88,15 @@ async function joinMeeting(
   if (code === null) return err(meetingErrors.notFound());
   const displayName = parseDisplayName(request.displayName);
   if (displayName === null) return err(meetingErrors.invalidRequest());
-  const credentials = await ports.issuer.requestToken({ code, displayName }, signal);
+  let credentials = await ports.issuer.requestToken({ code, displayName }, signal);
+  // Only an explicitly named room may be re-admitted. Existing random-code refusals,
+  // other errors, and permissions never trigger room creation.
+  if (!credentials.ok && credentials.error.code === "meeting-not-found" && isNamedRoomCode(code)) {
+    const created = await ports.issuer.createMeeting(signal, code);
+    if (!created.ok) return created;
+    if (created.value !== code) return err(meetingErrors.connectionLost());
+    credentials = await ports.issuer.requestToken({ code, displayName }, signal);
+  }
   if (!credentials.ok) return credentials;
   const devices = request.devices ?? DEFAULT_DEVICE_CHOICE;
   const connected = await ports.room.connect(credentials.value, { devices });

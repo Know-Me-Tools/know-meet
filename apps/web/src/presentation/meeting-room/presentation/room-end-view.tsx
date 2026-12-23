@@ -4,6 +4,7 @@
 // disconnected" (warn badge, Rejoin, Home); R8 "You left the meeting" (Rejoin, Start a new
 // meeting, Home), with the reload line when this page load never joined. Camera and mic
 // are already released: the room disconnected. Focus moves to the h1.
+import { isNamedRoomCode } from "@know-meet/domain";
 import { BrandMark } from "@know-meet/ui/components/brand-mark";
 import { Button } from "@know-meet/ui/components/button";
 import { Spinner } from "@know-meet/ui/components/spinner";
@@ -87,6 +88,10 @@ export function RoomEndView({ reason, code, themeControl, saving = false }: Room
     headingRef.current?.focus({ preventScroll: true });
   }, []);
   const disconnected = reason === "disconnected";
+  const text =
+    reason === "left" && code !== null && isNamedRoomCode(code)
+      ? "Rejoin this reusable named room now or use the same name or link for a future meeting."
+      : TEXTS[reason];
   const rejoin =
     code === null ? null : () => void navigate({ to: "/join", hash: lobbyHash(code, "joiner") });
 
@@ -109,7 +114,7 @@ export function RoomEndView({ reason, code, themeControl, saving = false }: Room
             >
               {HEADINGS[reason]}
             </h1>
-            <p className="max-w-[46ch] text-muted-foreground">{TEXTS[reason]}</p>
+            <p className="max-w-[46ch] text-muted-foreground">{text}</p>
           </div>
           {error === null ? null : (
             <ErrorCard copy={startErrorCopy(error)} className="w-full text-left" />
